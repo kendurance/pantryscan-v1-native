@@ -1,12 +1,15 @@
 {
   "expo": {
-    "name": "pantryscan-v1-native",
-    "slug": "pantryscan-v1-native",
+    "name": "PantryScan",
+    "slug": "pantryscannative",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "pantryscanv1native",
+    "scheme": "pantryscan",
     "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "solutions.kendurance.pantryscan"
+    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#8B5E34",
@@ -20,7 +23,7 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
-      "package": "com.anonymous.pantryscanv1native"
+      "package": "solutions.kendurance.pantryscannative"
     },
     "web": {
       "output": "static",
@@ -67,6 +70,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "headers": {
+          "Cross-Origin-Embedder-Policy": "credentialless",
+          "Cross-Origin-Opener-Policy": "same-origin"
+        }
+      },
+      "eas": {
+        "projectId": "277f54a5-8aad-46e4-893c-68a939e8e4a1"
+      }
     }
   }
 }
