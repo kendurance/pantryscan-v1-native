@@ -75,7 +75,7 @@ Target layout (collapsed):
 1. Replace the Edit and Remove text with `Button variant="ghost" iconOnly`:
    - Edit: pencil icon, label "Change expiry date for {name}". While editing, swap to a check icon labelled "Done".
    - Remove: trash icon in `danger` color, label "Remove {name}".
-   - Place them side by side on the right, vertically centered.
+   - Stack them vertically on the right (pencil above trash), as the text actions were before.
 2. Expiry line gets an icon and real color:
    - Expired: alert icon, `danger` color, "Expired {n} days ago" (or "Expired yesterday").
    - Today / tomorrow / within lead time: clock icon, `warning` color. Lead time is hardcoded to 3 days until Phase 4, then reads `prefs.reminderLeadDays` so the row color and the reminder agree.
@@ -236,6 +236,7 @@ Acceptance:
 - **Pull to refresh** is not needed (local data), but a **swipe-to-delete** gesture on rows is a natural mobile pattern once the confirm flow exists.
 - **Empty states with icons:** Pantry empty state gets a large scan icon above the text.
 - **Undo toast** for remove (see Phase 2 note).
+- **Fix the web static export.** `npx expo export --platform web` fails with "Failed to statically export route: (tabs)" while server-rendering `useAudioPlayer` (Labs audio recorder). This was already broken before v1.1 work started, and `npm run web` in development is unaffected. Likely fix: keep `expo-audio` hooks out of the server render (render the recorder only on the client, or give the screen a `.web.tsx` variant).
 
 ---
 
