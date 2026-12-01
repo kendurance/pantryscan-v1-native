@@ -11,7 +11,7 @@ const PantryPattern = require("@/assets/images/pantry-pattern.png");
 /**
  * App-wide backdrop: the pantry artwork behind every screen, faded so content
  * stays legible. The opacity differs per theme because the artwork is a warm
- * mid-brown — it needs to be lighter than a white surface and darker than a
+ * mid-brown: it needs to be lighter than a white surface and darker than a
  * black one to read as texture rather than a stain.
  */
 export function AppBackground({ children }: { children: ReactNode }) {

@@ -85,7 +85,7 @@ export default function SensorsLab() {
       {available === false && (
         <ThemedText type="small" themeColor="textSecondary">
           {SensorsSupported
-            ? "No accelerometer is available here. Emulators usually report nothing — open this on a physical device."
+            ? "No accelerometer is available here. Emulators usually report nothing, so open this on a physical device."
             : "expo-sensors has no listener support on web, so readings stay at zero. Open this lab on a device."}
         </ThemedText>
       )}

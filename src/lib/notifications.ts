@@ -15,7 +15,7 @@ export const ReminderLeadDays = 3;
  * `expo-notifications` was stripped of Android push support in Expo Go as of
  * SDK 53, and its entry point registers a device-push-token listener at import
  * time. On Android + Expo Go that listener *throws*, so the module cannot even
- * be imported — hence the dynamic import below and this guard around it.
+ * be imported. Hence the dynamic import below and this guard around it.
  * Local notifications work normally in a development build.
  */
 export const notificationsSupported =
@@ -79,7 +79,7 @@ export function reminderDateFor(expiresOn: string): Date {
 
 /**
  * Schedules an expiry reminder, returning its identifier so it can be
- * cancelled later. Returns null when nothing was scheduled — no expiry date,
+ * cancelled later. Returns null when nothing was scheduled: no expiry date,
  * unsupported runtime, permission withheld, or the time has already passed.
  */
 export async function scheduleExpiryReminder(item: {

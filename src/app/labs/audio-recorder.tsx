@@ -55,7 +55,7 @@ export default function AudioRecorderLab() {
   return (
     <LabScreen
       title="Audio recorder"
-      description="Record from the microphone with expo-audio, then play the result back. Note that expo-av is deprecated — this uses its replacement."
+      description="Record from the microphone with expo-audio, then play the result back. Note that expo-av is deprecated, and this uses its replacement."
     >
       <PermissionGate
         permission={permission}

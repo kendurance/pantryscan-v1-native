@@ -12,7 +12,7 @@ import { Platform } from "react-native";
  * Kept separate from `Colors` so the light/dark theme keys stay in sync.
  */
 export const Brand = {
-  /** Pantry brown — splash background and adaptive icon background. */
+  /** Pantry brown: splash background and adaptive icon background. */
   brown: "#8B5E34",
   /** Accent green, also used for the notification channel colour. */
   green: "#1f6f4a",
@@ -22,6 +22,11 @@ export const Brand = {
   charcoal: "#4A4A4A",
 } as const;
 
+/**
+ * Semantic colors (`danger`, `warning`, `success`) are tuned per scheme to keep
+ * at least 4.5:1 contrast as text on `background`, `backgroundElement` and
+ * `backgroundSelected`. `accent` is a fill, paired with `onAccent` text.
+ */
 export const Colors = {
   light: {
     text: Brand.charcoal,
@@ -29,6 +34,11 @@ export const Colors = {
     backgroundElement: "#FAF3EA",
     backgroundSelected: Brand.beige,
     textSecondary: "#6B5B4C",
+    danger: "#B42318",
+    warning: "#8A5200",
+    success: Brand.green,
+    accent: Brand.green,
+    onAccent: "#ffffff",
   },
   dark: {
     text: "#ffffff",
@@ -36,6 +46,11 @@ export const Colors = {
     backgroundElement: "#212225",
     backgroundSelected: "#2E3135",
     textSecondary: "#B0B4BA",
+    danger: "#FF8A80",
+    warning: "#F5B544",
+    success: "#5FD19A",
+    accent: Brand.green,
+    onAccent: "#ffffff",
   },
 } as const;
 

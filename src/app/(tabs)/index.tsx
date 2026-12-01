@@ -37,7 +37,7 @@ export default function PantryScreen() {
             Pantry
           </ThemedText>
 
-          {/* Hidden until there is something to sort — the control would just
+          {/* Hidden until there is something to sort. The control would just
               be noise above an empty state. */}
           {hasItems && <PantrySortControl sort={sort} onChange={setSort} />}
 

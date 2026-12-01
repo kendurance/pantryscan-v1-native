@@ -15,7 +15,7 @@ const SortFields: { field: PantrySortField; label: string }[] = [
 
 /**
  * What each direction means in plain language. "Ascending" is meaningless to
- * read at a glance — "Soonest first" says what the list will actually do.
+ * read at a glance. "Soonest first" says what the list will actually do.
  */
 const DirectionLabel: Record<PantrySortField, { asc: string; desc: string }> = {
   expiry: { asc: "Soonest", desc: "Latest" },

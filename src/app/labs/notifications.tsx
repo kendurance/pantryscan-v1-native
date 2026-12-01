@@ -115,7 +115,7 @@ export default function NotificationsLab() {
       {!notificationsSupported && (
         <ThemedText type="small" themeColor="textSecondary">
           Notifications are unavailable here. Android removed push support from
-          Expo Go in SDK 53, and the module throws on import — so this lab needs
+          Expo Go in SDK 53, and the module throws on import, so this lab needs
           a development build (`npx expo run:android`). Web is unsupported too.
         </ThemedText>
       )}
@@ -140,7 +140,7 @@ export default function NotificationsLab() {
       <LabSection title="Send">
         <ThemedText type="small" themeColor="textSecondary">
           A notification only appears while the app is backgrounded on most
-          platforms — send one, then switch away.
+          platforms. Send one, then switch away.
         </ThemedText>
         <LabRow>
           <LabButton

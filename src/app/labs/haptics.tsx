@@ -35,7 +35,7 @@ export default function HapticsLab() {
   return (
     <LabScreen
       title="Haptics"
-      description="Impact, notification, and selection feedback via expo-haptics. No permission required — the taptic engine is always available."
+      description="Impact, notification, and selection feedback via expo-haptics. No permission required: the taptic engine is always available."
     >
       {!supported && (
         <ThemedText type="small" themeColor="textSecondary">
@@ -86,7 +86,7 @@ export default function HapticsLab() {
 
       <LabSection title="Selection">
         <ThemedText type="small" themeColor="textSecondary">
-          A light tick for a value changing — pickers, sliders, segmented
+          A light tick for a value changing: pickers, sliders, segmented
           controls.
         </ThemedText>
         <LabRow>
