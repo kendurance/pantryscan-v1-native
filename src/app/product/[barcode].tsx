@@ -1,14 +1,16 @@
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ProductNotFoundError, type Product } from "@/api/open-food-facts";
 import { useProduct } from "@/api/queries";
 import { AddToPantry } from "@/components/add-to-pantry";
+import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { Icons } from "@/constants/icons";
 import { MaxContentWidth, Spacing } from "@/constants/theme";
 
 export default function ProductScreen() {
@@ -71,17 +73,12 @@ function ProductError({
       </ThemedText>
 
       {!notFound && (
-        <Pressable
+        <Button
+          icon={Icons.refresh}
+          label={isRetrying ? "Retrying…" : "Try again"}
+          loading={isRetrying}
           onPress={onRetry}
-          disabled={isRetrying}
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <ThemedView type="backgroundElement" style={styles.button}>
-            <ThemedText type="smallBold">
-              {isRetrying ? "Retrying…" : "Try again"}
-            </ThemedText>
-          </ThemedView>
-        </Pressable>
+        />
       )}
     </Centered>
   );
@@ -223,13 +220,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: Spacing.three,
     borderRadius: Spacing.three,
-  },
-  button: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

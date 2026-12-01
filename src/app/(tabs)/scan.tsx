@@ -7,9 +7,10 @@ import { useAudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
 import { router, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
@@ -86,14 +87,11 @@ export default function ScanScreen() {
         </ThemedText>
 
         {permission.canAskAgain ? (
-          <Pressable
+          <Button
+            variant="primary"
+            label="Grant access"
             onPress={requestPermission}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <ThemedView type="backgroundElement" style={styles.button}>
-              <ThemedText type="smallBold">Grant access</ThemedText>
-            </ThemedView>
-          </Pressable>
+          />
         ) : (
           <ThemedText
             type="small"
@@ -162,14 +160,6 @@ const styles = StyleSheet.create({
   },
   centeredText: {
     textAlign: "center",
-  },
-  button: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.7,
   },
   overlay: {
     flex: 1,

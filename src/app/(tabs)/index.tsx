@@ -6,6 +6,7 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -15,14 +16,24 @@ import {
   useUpdatePantryExpiry,
 } from "@/api/queries";
 import { AppBackground } from "@/components/app-background";
+import { Button } from "@/components/button";
 import { ExpiryDateField } from "@/components/expiry-date-field";
+import { Icon, type IconName } from "@/components/icon";
 import { PantrySortControl } from "@/components/pantry-sort-control";
 import { DefaultPantrySort, type PantryItem, type PantrySort } from "@/db/pantry";
-import { daysUntil } from "@/lib/iso-date";
+import { expiryStatus, type ExpiryTone } from "@/lib/expiry-status";
+import { ReminderLeadDays } from "@/lib/notifications";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
+import { Icons } from "@/constants/icons";
+import {
+  BottomTabInset,
+  MaxContentWidth,
+  Spacing,
+  type ThemeColor,
+} from "@/constants/theme";
+import { useTheme } from "@/hooks/use-theme";
 
 export default function PantryScreen() {
   const [sort, setSort] = useState<PantrySort>(DefaultPantrySort);
@@ -72,31 +83,27 @@ function EmptyState() {
         Nothing here yet. Scan a barcode to add your first item.
       </ThemedText>
       <Link href="/scan" asChild>
-        <Pressable style={({ pressed }) => pressed && styles.pressed}>
-          <ThemedView type="backgroundElement" style={styles.scanButton}>
-            <ThemedText type="smallBold">Scan a barcode</ThemedText>
-          </ThemedView>
-        </Pressable>
+        <Button variant="primary" icon={Icons.scan} label="Scan a barcode" />
       </Link>
     </ThemedView>
   );
 }
 
-function expiryLabel(expiresOn: string | undefined) {
-  if (!expiresOn) return { text: "No expiry set", urgent: false };
-
-  const days = daysUntil(expiresOn);
-  if (days < 0) return { text: "Expired", urgent: true };
-  if (days === 0) return { text: "Expires today", urgent: true };
-  if (days === 1) return { text: "Expires tomorrow", urgent: true };
-  return { text: `Expires in ${days} days`, urgent: days <= 3 };
-}
+const ExpiryTones: Record<ExpiryTone, { icon: IconName; color: ThemeColor }> = {
+  expired: { icon: Icons.expired, color: "danger" },
+  soon: { icon: Icons.clock, color: "warning" },
+  later: { icon: Icons.calendar, color: "textSecondary" },
+  none: { icon: Icons.noDate, color: "textSecondary" },
+};
 
 function PantryRow({ item }: { item: PantryItem }) {
   const { mutate: remove } = useRemoveFromPantry();
   const { mutate: updateExpiry } = useUpdatePantryExpiry();
   const [isEditing, setIsEditing] = useState(false);
-  const expiry = expiryLabel(item.expiresOn);
+  const theme = useTheme();
+  // Phase 4 swaps the constant for the user's configured lead time.
+  const expiry = expiryStatus(item.expiresOn, ReminderLeadDays);
+  const tone = ExpiryTones[expiry.tone];
   // Optimistically-added rows carry a negative sentinel id until the insert
   // settles; mutating one would target a row that does not exist yet.
   const isPendingRow = item.id < 0;
@@ -113,7 +120,12 @@ function PantryRow({ item }: { item: PantryItem }) {
             accessibilityLabel={item.name}
           />
         ) : (
-          <ThemedView type="backgroundSelected" style={styles.thumbnail} />
+          <ThemedView
+            type="backgroundSelected"
+            style={[styles.thumbnail, styles.thumbnailPlaceholder]}
+          >
+            <Icon name={Icons.product} size={24} themeColor="textSecondary" />
+          </ThemedView>
         )}
 
         <ThemedView style={styles.rowBody}>
@@ -130,49 +142,63 @@ function PantryRow({ item }: { item: PantryItem }) {
             </ThemedText>
           )}
 
-          <ThemedText
-            type="small"
-            themeColor={expiry.urgent ? "text" : "textSecondary"}
+          {/* Tapping the expiry line is a larger, more discoverable target
+              for the same action as the pencil. */}
+          <Pressable
+            onPress={() => setIsEditing(true)}
+            disabled={isPendingRow}
+            accessibilityRole="button"
+            accessibilityLabel={expiry.text}
+            accessibilityHint="Changes the expiry date"
+            style={({ pressed }) => [
+              styles.expiryLine,
+              pressed && styles.pressed,
+            ]}
           >
-            {expiry.text}
-          </ThemedText>
+            <Icon name={tone.icon} size={16} themeColor={tone.color} />
+            <ThemedText type="small" themeColor={tone.color}>
+              {expiry.text}
+            </ThemedText>
+          </Pressable>
         </ThemedView>
 
-        {/* Edit sits directly above Remove so the row's two actions read as a
-            pair rather than being split across the tile. */}
-        <ThemedView style={styles.rowActions}>
-          <Pressable
+        <View style={styles.rowActions}>
+          <Button
+            variant="ghost"
+            iconOnly
+            icon={isEditing ? Icons.check : Icons.edit}
+            accessibilityLabel={
+              isEditing ? "Done" : `Change expiry date for ${item.name}`
+            }
             onPress={() => setIsEditing((editing) => !editing)}
             disabled={isPendingRow}
-            accessibilityLabel={`Change expiry date for ${item.name}`}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <ThemedText type="small" themeColor="textSecondary">
-              {isEditing ? "Done" : "Edit"}
-            </ThemedText>
-          </Pressable>
-
-          <Pressable
+          />
+          <Button
+            variant="destructive"
+            iconOnly
+            icon={Icons.remove}
+            accessibilityLabel={`Remove ${item.name}`}
             onPress={() => remove(item.id)}
             disabled={isPendingRow}
-            accessibilityLabel={`Remove ${item.name}`}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <ThemedText type="small" themeColor="textSecondary">
-              Remove
-            </ThemedText>
-          </Pressable>
-        </ThemedView>
+          />
+        </View>
       </ThemedView>
 
       {isEditing && (
-        <ExpiryDateField
-          value={item.expiresOn}
-          onChange={(expiresOn) => {
-            setIsEditing(false);
-            updateExpiry({ id: item.id, expiresOn });
-          }}
-        />
+        <View
+          style={[
+            styles.editArea,
+            { borderTopColor: `${theme.textSecondary}33` },
+          ]}
+        >
+          <ExpiryDateField
+            value={item.expiresOn}
+            onChange={(expiresOn) => {
+              setIsEditing(false);
+              updateExpiry({ id: item.id, expiresOn });
+            }}
+          />
+        </View>
       )}
     </ThemedView>
   );
@@ -240,20 +266,29 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: Spacing.two,
   },
+  thumbnailPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  expiryLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: Spacing.one,
+  },
   rowBody: {
     flex: 1,
     gap: Spacing.half,
     backgroundColor: "transparent",
   },
+  // Stacked rather than side by side: a column of two 44pt targets keeps the
+  // trash further from the pencil than a row would.
   rowActions: {
-    alignItems: "flex-end",
-    gap: Spacing.two,
-    backgroundColor: "transparent",
+    alignItems: "center",
   },
-  scanButton: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
+  editArea: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing.three,
   },
   pressed: {
     opacity: 0.7,

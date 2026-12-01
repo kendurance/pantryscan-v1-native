@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   type PressableProps,
@@ -16,6 +17,8 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
 type BaseProps = Omit<PressableProps, "children" | "style"> & {
   variant?: ButtonVariant;
+  /** Shows a spinner in place of the icon and blocks presses. */
+  loading?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -53,18 +56,20 @@ export function Button({
   label,
   icon,
   iconOnly,
+  loading,
   disabled,
   style,
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
   const colors = VariantColors[variant];
+  const isDisabled = !!disabled || !!loading;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
+      accessibilityState={{ disabled: isDisabled, busy: !!loading }}
+      disabled={isDisabled}
       style={({ pressed }) => [
         styles.base,
         iconOnly ? styles.iconOnly : styles.withLabel,
@@ -75,7 +80,11 @@ export function Button({
       ]}
       {...rest}
     >
-      {icon && <Icon name={icon} themeColor={colors.content} />}
+      {loading ? (
+        <ActivityIndicator size="small" color={theme[colors.content]} />
+      ) : (
+        icon && <Icon name={icon} themeColor={colors.content} />
+      )}
       {!iconOnly && (
         <ThemedText type="smallBold" themeColor={colors.content}>
           {label}
