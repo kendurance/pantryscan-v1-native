@@ -4,7 +4,7 @@ import { StyleSheet } from "react-native";
 
 import { ThemedView } from "./themed-view";
 
-import { useTheme } from "@/hooks/use-theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 const PantryPattern = require("@/assets/images/pantry-pattern.png");
 
@@ -15,8 +15,7 @@ const PantryPattern = require("@/assets/images/pantry-pattern.png");
  * black one to read as texture rather than a stain.
  */
 export function AppBackground({ children }: { children: ReactNode }) {
-  const theme = useTheme();
-  const isDark = theme.background !== "#ffffff";
+  const isDark = useColorScheme() === "dark";
 
   return (
     <ThemedView style={styles.container}>

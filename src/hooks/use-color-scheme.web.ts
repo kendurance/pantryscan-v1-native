@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { useColorScheme as useRNColorScheme } from "react-native";
 
+import { usePreferences } from "@/hooks/use-preferences";
+
 /** Hydration state never changes after mount, so no subscriber is needed. */
 function subscribe() {
   return () => {};
@@ -24,6 +26,10 @@ export function useColorScheme() {
     getIsHydratedOnServer,
   );
   const colorScheme = useRNColorScheme();
+  // react-native-web has no `Appearance.setColorScheme`, so the saved
+  // preference is applied here instead.
+  const { preferences } = usePreferences();
 
-  return hasHydrated ? colorScheme : "light";
+  if (!hasHydrated) return "light";
+  return preferences.theme === "system" ? colorScheme : preferences.theme;
 }

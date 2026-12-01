@@ -236,7 +236,7 @@ Acceptance:
 - **Pull to refresh** is not needed (local data), but a **swipe-to-delete** gesture on rows is a natural mobile pattern once the confirm flow exists.
 - **Empty states with icons:** Pantry empty state gets a large scan icon above the text.
 - **Undo toast** for remove (see Phase 2 note).
-- **Fix the web static export.** `npx expo export --platform web` fails with "Failed to statically export route: (tabs)" while server-rendering `useAudioPlayer` (Labs audio recorder). This was already broken before v1.1 work started, and `npm run web` in development is unaffected. Likely fix: keep `expo-audio` hooks out of the server render (render the recorder only on the client, or give the screen a `.web.tsx` variant).
+- **Fix the web static export.** `npx expo export --platform web` fails with "Failed to statically export route: (tabs)" with two errors during the server render: `ReferenceError: Audio is not defined` from `useAudioPlayer` (Labs audio recorder), and `useSQLiteContext must be used within a <SQLiteProvider>` (the pantry screen's queries run before the database provider is available on the server). Both were already broken before v1.1 work started, and `npm run web` in development is unaffected. Likely fix: keep native-only hooks out of the server render (render those screens only on the client, or give them `.web.tsx` variants), or switch `web.output` to `"single"` if static HTML is not needed.
 
 ---
 

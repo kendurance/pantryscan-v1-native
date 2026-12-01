@@ -1,15 +1,19 @@
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useColorScheme } from "react-native";
 import Toast from "react-native-toast-message";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { PantryDatabaseProvider } from "@/db/pantry-database-provider";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { initPreferences } from "@/lib/preferences";
 import { persister, PersistMaxAge, queryClient } from "@/lib/query-client";
 import { useAppStateFocusManager } from "@/lib/query-native-adapters";
 
 SplashScreen.preventAutoHideAsync();
+
+// Before the first render, so the saved theme applies from the first frame.
+initPreferences();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
