@@ -21,8 +21,10 @@ import { ExpiryDateField } from "@/components/expiry-date-field";
 import { Icon, type IconName } from "@/components/icon";
 import { PantrySortControl } from "@/components/pantry-sort-control";
 import { DefaultPantrySort, type PantryItem, type PantrySort } from "@/db/pantry";
+import { confirm } from "@/lib/confirm";
 import { expiryStatus, type ExpiryTone } from "@/lib/expiry-status";
 import { ReminderLeadDays } from "@/lib/notifications";
+import { toast } from "@/lib/toast";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -108,6 +110,25 @@ function PantryRow({ item }: { item: PantryItem }) {
   // settles; mutating one would target a row that does not exist yet.
   const isPendingRow = item.id < 0;
 
+  const handleRemove = async () => {
+    const confirmed = await confirm({
+      title: `Remove ${item.name}?`,
+      // Only mention the reminder when there is one: items without a date,
+      // and runtimes without notifications, never scheduled one.
+      message: item.notificationId
+        ? "Its expiry reminder will be cancelled too."
+        : undefined,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    remove(item.id, {
+      onSuccess: () => toast.success(`Removed ${item.name}`),
+      onError: (error) => toast.error("Couldn't remove this item", error.message),
+    });
+  };
+
   return (
     <ThemedView type="backgroundElement" style={styles.row}>
       <ThemedView style={styles.rowMain}>
@@ -178,7 +199,7 @@ function PantryRow({ item }: { item: PantryItem }) {
             iconOnly
             icon={Icons.remove}
             accessibilityLabel={`Remove ${item.name}`}
-            onPress={() => remove(item.id)}
+            onPress={handleRemove}
             disabled={isPendingRow}
           />
         </View>
