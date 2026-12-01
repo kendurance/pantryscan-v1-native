@@ -183,3 +183,29 @@ export async function deletePantryItem(
 ): Promise<void> {
   await db.runAsync("DELETE FROM pantry_items WHERE id = ?", id);
 }
+
+/** Every item with an expiry date, for rescheduling reminders in bulk. */
+export async function listPantryItemsWithExpiry(
+  db: SQLiteDatabase,
+): Promise<PantryItem[]> {
+  const rows = await db.getAllAsync<PantryItemRow>(
+    `SELECT id, barcode, name, brand, quantity, image_url, expires_on, added_at,
+            notification_id
+       FROM pantry_items
+      WHERE expires_on IS NOT NULL`,
+  );
+  return rows.map(toPantryItem);
+}
+
+/** Replaces the reminder stored against an item, leaving its date alone. */
+export async function setPantryItemNotification(
+  db: SQLiteDatabase,
+  id: number,
+  notificationId: string | null,
+): Promise<void> {
+  await db.runAsync(
+    "UPDATE pantry_items SET notification_id = ? WHERE id = ?",
+    notificationId,
+    id,
+  );
+}

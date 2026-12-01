@@ -10,12 +10,15 @@ import type { Product } from "@/api/open-food-facts";
 import { useAddToPantry } from "@/api/queries";
 import { Icons } from "@/constants/icons";
 import { Spacing } from "@/constants/theme";
+import { usePreferences } from "@/hooks/use-preferences";
 import { notificationsSupported } from "@/lib/notifications";
+import { formatReminderTime, leadDaysPhrase } from "@/lib/reminders";
 import { toast } from "@/lib/toast";
 
 export function AddToPantry({ product }: { product: Product }) {
   const [expiresOn, setExpiresOn] = useState<string | undefined>(undefined);
   const { mutate, isPending } = useAddToPantry();
+  const { preferences } = usePreferences();
 
   const handleAdd = () => {
     mutate(
@@ -50,7 +53,7 @@ export function AddToPantry({ product }: { product: Product }) {
         // Android Expo Go have no local notifications.
         helperText={
           notificationsSupported
-            ? "We'll remind you before it expires."
+            ? `We'll remind you ${leadDaysPhrase(preferences.reminderLeadDays)} it expires, at ${formatReminderTime(preferences.reminderTime)}.`
             : undefined
         }
       />

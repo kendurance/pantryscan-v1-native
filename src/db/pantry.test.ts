@@ -3,6 +3,8 @@ import {
   getPantryItem,
   insertPantryItem,
   listPantryItems,
+  listPantryItemsWithExpiry,
+  setPantryItemNotification,
   updatePantryItemExpiry,
 } from "@/db/pantry";
 import { migrate } from "@/db/schema";
@@ -343,5 +345,44 @@ describe("sorting", () => {
     expect(await listPantryItems(db)).toEqual(
       await listPantryItems(db, { field: "expiry", direction: "asc" }),
     );
+  });
+});
+
+describe("reminder bookkeeping", () => {
+  it("lists only items that have an expiry date", async () => {
+    const db = await createTestDb();
+    await insertPantryItem(db, { barcode: "1", name: "Milk", expiresOn: "2026-06-10" });
+    await insertPantryItem(db, { barcode: "2", name: "Salt" });
+
+    const items = await listPantryItemsWithExpiry(db);
+    expect(items.map((i) => i.name)).toEqual(["Milk"]);
+  });
+
+  it("replaces the stored reminder without touching the date", async () => {
+    const db = await createTestDb();
+    const item = await insertPantryItem(
+      db,
+      { barcode: "1", name: "Milk", expiresOn: "2026-06-10" },
+      "old-id",
+    );
+
+    await setPantryItemNotification(db, item.id, "new-id");
+
+    const updated = await getPantryItem(db, item.id);
+    expect(updated?.notificationId).toBe("new-id");
+    expect(updated?.expiresOn).toBe("2026-06-10");
+  });
+
+  it("clears the stored reminder", async () => {
+    const db = await createTestDb();
+    const item = await insertPantryItem(
+      db,
+      { barcode: "1", name: "Milk", expiresOn: "2026-06-10" },
+      "old-id",
+    );
+
+    await setPantryItemNotification(db, item.id, null);
+
+    expect((await getPantryItem(db, item.id))?.notificationId).toBeUndefined();
   });
 });
