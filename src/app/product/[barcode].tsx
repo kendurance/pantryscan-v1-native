@@ -101,7 +101,7 @@ function ProductDetail({ product }: { product: Product }) {
             style={styles.image}
             contentFit="contain"
             transition={200}
-            // Open Food Facts' image CDN is slow — 5-10s time-to-first-byte is
+            // Open Food Facts' image CDN is slow: 5-10s time-to-first-byte is
             // normal even for a few KB. Keeping decoded images in memory as
             // well as on disk makes a second viewing instant.
             cachePolicy="memory-disk"

@@ -12,32 +12,32 @@ Built with Expo SDK 57 · React Native 0.86 · React 19.2 · TanStack Query v5 �
 | :---: | :---: |
 | <img src="assets/images/screenshots/v1/full_pantry_light_mode.png" alt="Pantry list in light mode showing scanned products with expiry countdowns" width="300"> | <img src="assets/images/screenshots/v1/full_pantry_dark_mode.png" alt="The same pantry list in dark mode" width="300"> |
 
-Real scans, not fixtures — expired items sort to the top, and the rest count
+Real scans, not fixtures. Expired items sort to the top, and the rest count
 down to their reminder date.
 
 ## Why this was built
 
 The purpose is to be a real reference implementation of the mobile-specific
-problems — permissions, offline state, native capture, scheduled notifications
-— rather than a tutorial clone. Each of those has a wrong-but-plausible
+problems (permissions, offline state, native capture, scheduled notifications)
+rather than a tutorial clone. Each of those has a wrong-but-plausible
 solution that only fails on a device, which is the interesting part.
 
 ## What it demonstrates
 
-- **Offline-first data** — the TanStack Query cache is persisted (SQLite on
+- **Offline-first data:** the TanStack Query cache is persisted (SQLite on
   native, `localStorage` on web) and `onlineManager` / `focusManager` are
   adapted to React Native, where neither `window.focus` nor `navigator.onLine`
   exists.
-- **Camera in scan mode** — continuous barcode detection guarded against
+- **Camera in scan mode:** continuous barcode detection guarded against
   firing many times per second, with the iOS UPC-A/EAN-13 quirk handled.
-- **Optimistic mutations** — `onMutate` → `onError` rollback → `onSettled`,
+- **Optimistic mutations:** `onMutate` → `onError` rollback → `onSettled`,
   covered by tests that assert the list returns to its previous state.
-- **The full permission lifecycle** — undetermined, granted, deniable, and
+- **The full permission lifecycle:** undetermined, granted, deniable, and
   denied-permanently, all four handled rather than the usual two.
-- **Scheduled local notifications** — Android channels, with the notification
+- **Scheduled local notifications:** Android channels, with the notification
   id stored on the row so deleting an item cancels its reminder instead of
   leaving an orphaned alert.
-- **A real API client** — Open Food Facts answers `200` with `status: 0` for an
+- **A real API client:** Open Food Facts answers `200` with `status: 0` for an
   unknown barcode, so transport success is translated into a domain error.
 
 ## Labs
@@ -80,7 +80,7 @@ which Expo Go dropped on Android in SDK 53, and it is the only way to see the
 real app icon and splash screen.
 
 ```bash
-npm run android:go  # Expo Go instead — faster to start, no notifications
+npm run android:go  # Expo Go instead: faster to start, no notifications
 ```
 
 ### Test and check
@@ -96,13 +96,13 @@ CI runs all three on every push.
 ### Try it without a barcode
 
 An emulator camera cannot scan, so the product route can be opened directly to
-exercise the whole path — `/product/<barcode>` on web, or a deep link on a
+exercise the whole path: `/product/<barcode>` on web, or a deep link on a
 device:
 
 | Barcode | Case |
 | --- | --- |
-| `5000112637922` | Coca-Cola — full data |
-| `3017620422003` | Nutella — missing quantity |
+| `5000112637922` | Coca-Cola: full data |
+| `3017620422003` | Nutella: missing quantity |
 | `0000000000000` | Not found (a `200` carrying `status: 0`) |
 
 ```bash
@@ -139,10 +139,10 @@ which also documents the palette used throughout the app.
 
 | | |
 | --- | --- |
-| `#8B5E34` | Pantry brown — splash and adaptive icon background |
-| `#1f6f4a` | Accent green — also the notification channel colour |
-| `#F5E6D3` | Warm beige — light-theme surfaces |
-| `#4A4A4A` | Charcoal — body text on light surfaces |
+| `#8B5E34` | Pantry brown: splash and adaptive icon background |
+| `#1f6f4a` | Accent green, also the notification channel colour |
+| `#F5E6D3` | Warm beige: light-theme surfaces |
+| `#4A4A4A` | Charcoal: body text on light surfaces |
 
 ## What comes next
 

@@ -46,8 +46,8 @@ export default function ScanScreen() {
 
   const handleBarcodeScanned = useCallback(
     ({ data }: BarcodeScanningResult) => {
-      // `onBarcodeScanned` fires on every frame containing a barcode — many
-      // times per second — so this guard is mandatory, not defensive. A ref
+      // `onBarcodeScanned` fires on every frame containing a barcode (many
+      // times per second), so this guard is mandatory, not defensive. A ref
       // rather than state, because state updates land a render too late.
       if (lockedRef.current) return;
       lockedRef.current = true;

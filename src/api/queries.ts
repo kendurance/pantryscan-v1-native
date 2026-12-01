@@ -57,7 +57,7 @@ export function usePantryItems(sort: PantrySort = DefaultPantrySort) {
     queryKey: pantryKeys.list(sort),
     queryFn: () => listPantryItems(db, sort),
     // The local database is the source of truth, so a cached copy is never
-    // "stale" in the way a remote fetch is — only a mutation invalidates it.
+    // "stale" in the way a remote fetch is. Only a mutation invalidates it.
     staleTime: Infinity,
     // Keeps the previous ordering on screen while the new one loads, instead of
     // flashing an empty list on every sort change.

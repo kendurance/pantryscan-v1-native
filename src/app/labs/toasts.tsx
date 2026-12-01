@@ -90,7 +90,7 @@ export default function ToastsLab() {
 
       <LabSection title="Behaviour">
         <ThemedText type="small" themeColor="textSecondary">
-          Only one toast is on screen at a time — a second call replaces the
+          Only one toast is on screen at a time. A second call replaces the
           first rather than stacking, so a burst has to be spaced out by hand.
         </ThemedText>
         <LabRow>
