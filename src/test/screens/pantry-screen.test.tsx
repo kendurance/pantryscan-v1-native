@@ -17,7 +17,6 @@ const mockDb = {};
 jest.mock("expo-sqlite", () => ({ useSQLiteContext: () => mockDb }));
 
 jest.mock("@/lib/notifications", () => ({
-  ReminderLeadDays: 3,
   scheduleExpiryReminder: jest.fn().mockResolvedValue(null),
   cancelExpiryReminder: jest.fn().mockResolvedValue(undefined),
 }));

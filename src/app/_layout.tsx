@@ -34,6 +34,7 @@ export default function RootLayout() {
           <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="labs" options={{ headerShown: false }} />
+            <Stack.Screen name="settings" options={{ title: "Settings" }} />
           </Stack>
           {/* Rendered last so toasts sit above every screen in the stack. */}
           <Toast />

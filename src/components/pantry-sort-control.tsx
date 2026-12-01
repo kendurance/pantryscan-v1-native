@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { Chip } from "./chip";
 import { Icon } from "./icon";
 import { ThemedText } from "./themed-text";
-import { ThemedView } from "./themed-view";
 
 import { Icons } from "@/constants/icons";
 import { Spacing } from "@/constants/theme";
@@ -47,10 +47,10 @@ export function PantrySortControl({
         const isActive = sort.field === field;
         const directionText = isAscending ? directions.asc : directions.desc;
         return (
-          <Pressable
+          <Chip
             key={field}
-            accessibilityRole="button"
-            accessibilityState={{ selected: isActive }}
+            label={label}
+            selected={isActive}
             accessibilityLabel={
               isActive
                 ? `Sort by ${label}, ${directionText}`
@@ -67,32 +67,17 @@ export function PantrySortControl({
                 direction: isActive && isAscending ? "desc" : "asc",
               })
             }
-            // The chip is drawn 36pt tall to keep the row compact; the slop
-            // brings the touch target up to 44pt.
-            hitSlop={4}
-            style={({ pressed }) => pressed && styles.pressed}
           >
-            <ThemedView
-              type={isActive ? "backgroundSelected" : "backgroundElement"}
-              style={styles.chip}
-            >
-              <ThemedText
-                type={isActive ? "smallBold" : "small"}
-                themeColor={isActive ? "text" : "textSecondary"}
-              >
-                {label}
-              </ThemedText>
-              {isActive && (
-                <>
-                  <Icon
-                    name={isAscending ? Icons.arrowUp : Icons.arrowDown}
-                    size={14}
-                  />
-                  <ThemedText type="small">{directionText}</ThemedText>
-                </>
-              )}
-            </ThemedView>
-          </Pressable>
+            {isActive && (
+              <>
+                <Icon
+                  name={isAscending ? Icons.arrowUp : Icons.arrowDown}
+                  size={14}
+                />
+                <ThemedText type="small">{directionText}</ThemedText>
+              </>
+            )}
+          </Chip>
         );
       })}
     </View>
@@ -105,16 +90,5 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: Spacing.two,
     paddingBottom: Spacing.three,
-  },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.one,
-    minHeight: 36,
-    paddingHorizontal: Spacing.three - Spacing.one,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

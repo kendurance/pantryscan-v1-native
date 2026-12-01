@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useSQLiteContext } from "expo-sqlite";
+import { useState } from "react";
 
 import { fetchProduct, ProductNotFoundError } from "@/api/open-food-facts";
 import {
@@ -18,10 +19,15 @@ import {
   type PantryItem,
   type PantrySort,
 } from "@/db/pantry";
+import { usePreferences } from "@/hooks/use-preferences";
 import {
   cancelExpiryReminder,
+  rescheduleAllReminders,
   scheduleExpiryReminder,
 } from "@/lib/notifications";
+import { getPreferences } from "@/lib/preferences";
+import { createSerialDebounce } from "@/lib/serial-debounce";
+import { toast } from "@/lib/toast";
 
 export const productKeys = {
   all: ["product"] as const,
@@ -110,12 +116,13 @@ function restorePantryLists(
 export function useAddToPantry() {
   const db = useSQLiteContext();
   const queryClient = useQueryClient();
+  const { preferences } = usePreferences();
 
   return useMutation({
     mutationFn: async (item: NewPantryItem) => {
       // Schedule first so the identifier can be stored with the row; without
       // it there is no way to cancel the reminder when the item is deleted.
-      const notificationId = await scheduleExpiryReminder(item);
+      const notificationId = await scheduleExpiryReminder(item, preferences);
       try {
         return await insertPantryItem(db, item, notificationId);
       } catch (error) {
@@ -155,6 +162,7 @@ export function useAddToPantry() {
 export function useUpdatePantryExpiry() {
   const db = useSQLiteContext();
   const queryClient = useQueryClient();
+  const { preferences } = usePreferences();
 
   return useMutation({
     mutationFn: async ({
@@ -169,10 +177,10 @@ export function useUpdatePantryExpiry() {
 
       // Schedule the replacement before cancelling the old reminder, so a
       // failure here leaves the original intact rather than none at all.
-      const notificationId = await scheduleExpiryReminder({
-        name: existing.name,
-        expiresOn,
-      });
+      const notificationId = await scheduleExpiryReminder(
+        { name: existing.name, expiresOn },
+        preferences,
+      );
 
       try {
         const updated = await updatePantryItemExpiry(
@@ -241,4 +249,51 @@ export function useRemoveFromPantry() {
       queryClient.invalidateQueries({ queryKey: pantryKeys.all });
     },
   });
+}
+
+/** Long enough to cover scrolling an iOS time wheel, short enough to feel live. */
+const RescheduleDelayMs = 800;
+
+/**
+ * Returns a function to call whenever the reminder lead time or time of day
+ * changes. Calls are debounced and never overlap (see `createSerialDebounce`),
+ * and each run reads the latest preferences, so the final settings always win.
+ */
+export function useRescheduleReminders(): () => void {
+  const db = useSQLiteContext();
+  const queryClient = useQueryClient();
+
+  const [trigger] = useState(() =>
+    createSerialDebounce(
+      async () => {
+        const { rescheduled, failed } = await rescheduleAllReminders(
+          db,
+          getPreferences(),
+        );
+        await queryClient.invalidateQueries({ queryKey: pantryKeys.all });
+        // Silent when there was nothing to move: the summary line on the
+        // Settings screen already confirms the new schedule.
+        if (rescheduled > 0) {
+          toast.success(
+            "Reminders updated",
+            `${rescheduled} item${rescheduled === 1 ? "" : "s"} rescheduled.`,
+          );
+        }
+        if (failed > 0) {
+          toast.error(
+            "Some reminders weren't updated",
+            `${failed} item${failed === 1 ? "" : "s"} kept the previous reminder.`,
+          );
+        }
+      },
+      RescheduleDelayMs,
+      (error) =>
+        toast.error(
+          "Couldn't update reminders",
+          error instanceof Error ? error.message : undefined,
+        ),
+    ),
+  );
+
+  return trigger;
 }

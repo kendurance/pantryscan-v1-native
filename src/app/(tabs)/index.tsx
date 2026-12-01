@@ -23,7 +23,6 @@ import { PantrySortControl } from "@/components/pantry-sort-control";
 import { DefaultPantrySort, type PantryItem, type PantrySort } from "@/db/pantry";
 import { confirm } from "@/lib/confirm";
 import { expiryStatus, type ExpiryTone } from "@/lib/expiry-status";
-import { ReminderLeadDays } from "@/lib/notifications";
 import { toast } from "@/lib/toast";
 
 import { ThemedText } from "@/components/themed-text";
@@ -35,6 +34,7 @@ import {
   Spacing,
   type ThemeColor,
 } from "@/constants/theme";
+import { usePreferences } from "@/hooks/use-preferences";
 import { useTheme } from "@/hooks/use-theme";
 
 export default function PantryScreen() {
@@ -46,9 +46,17 @@ export default function PantryScreen() {
     <AppBackground>
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="subtitle" style={styles.heading}>
-            Pantry
-          </ThemedText>
+          <View style={styles.header}>
+            <ThemedText type="subtitle">Pantry</ThemedText>
+            <Link href="/settings" asChild>
+              <Button
+                variant="ghost"
+                iconOnly
+                icon={Icons.settings}
+                accessibilityLabel="Settings"
+              />
+            </Link>
+          </View>
 
           {/* Hidden until there is something to sort. The control would just
               be noise above an empty state. */}
@@ -103,8 +111,9 @@ function PantryRow({ item }: { item: PantryItem }) {
   const { mutate: updateExpiry } = useUpdatePantryExpiry();
   const [isEditing, setIsEditing] = useState(false);
   const theme = useTheme();
-  // Phase 4 swaps the constant for the user's configured lead time.
-  const expiry = expiryStatus(item.expiresOn, ReminderLeadDays);
+  const { preferences } = usePreferences();
+  // The same lead time as the reminder, so "soon" means "reminder is due".
+  const expiry = expiryStatus(item.expiresOn, preferences.reminderLeadDays);
   const tone = ExpiryTones[expiry.tone];
   // Optimistically-added rows carry a negative sentinel id until the insert
   // settles; mutating one would target a row that does not exist yet.
@@ -239,7 +248,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     maxWidth: MaxContentWidth,
   },
-  heading: {
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingTop: Spacing.four,
     paddingBottom: Spacing.three,
   },
