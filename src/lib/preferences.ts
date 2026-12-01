@@ -1,5 +1,11 @@
 import { Appearance, Platform } from "react-native";
 
+import {
+  DefaultPantrySort,
+  type PantrySort,
+  type PantrySortDirection,
+  type PantrySortField,
+} from "@/db/pantry";
 import { preferencesStorage } from "@/lib/preferences-storage";
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -12,6 +18,14 @@ export type Preferences = {
   reminderLeadDays: number;
   /** Local time of day the reminder fires. */
   reminderTime: ReminderTime;
+  /** The last pantry sort, restored on the next launch. */
+  pantrySort: PantrySort;
+  /** Beep on a successful scan. */
+  scanSound: boolean;
+  /** Vibrate on a successful scan. */
+  scanHaptics: boolean;
+  /** After confirming a removal, offer a few seconds to undo it. */
+  undoRemove: boolean;
 };
 
 /** The lead times offered in Settings. */
@@ -22,14 +36,24 @@ export const DefaultPreferences: Preferences = {
   reminderLeadDays: 3,
   // Late morning is more useful than midnight for a "use it soon" nudge.
   reminderTime: { hour: 9, minute: 0 },
+  pantrySort: DefaultPantrySort,
+  scanSound: true,
+  scanHaptics: true,
+  undoRemove: true,
 };
 
 const StorageKey = "preferences";
 
-/** Bump when the stored shape changes, and migrate in `parsePreferences`. */
+/**
+ * Bump when the stored shape changes incompatibly, and migrate in
+ * `parsePreferences`. Adding a field needs no bump: a missing field already
+ * falls back to its default.
+ */
 const StorageVersion = 1;
 
 const ThemePreferences: readonly ThemePreference[] = ["system", "light", "dark"];
+const SortFields: readonly PantrySortField[] = ["expiry", "name", "brand", "added"];
+const SortDirections: readonly PantrySortDirection[] = ["asc", "desc"];
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -61,7 +85,15 @@ export function parsePreferences(raw: string | null): Preferences {
     return DefaultPreferences;
   }
 
-  const { theme, reminderLeadDays, reminderTime } = stored;
+  const {
+    theme,
+    reminderLeadDays,
+    reminderTime,
+    pantrySort,
+    scanSound,
+    scanHaptics,
+    undoRemove,
+  } = stored;
 
   return {
     theme: ThemePreferences.includes(theme as ThemePreference)
@@ -78,7 +110,23 @@ export function parsePreferences(raw: string | null): Preferences {
       isIntegerInRange(reminderTime.minute, 0, 59)
         ? { hour: reminderTime.hour as number, minute: reminderTime.minute as number }
         : DefaultPreferences.reminderTime,
+    pantrySort:
+      isObject(pantrySort) &&
+      SortFields.includes(pantrySort.field as PantrySortField) &&
+      SortDirections.includes(pantrySort.direction as PantrySortDirection)
+        ? {
+            field: pantrySort.field as PantrySortField,
+            direction: pantrySort.direction as PantrySortDirection,
+          }
+        : DefaultPreferences.pantrySort,
+    scanSound: booleanOr(scanSound, DefaultPreferences.scanSound),
+    scanHaptics: booleanOr(scanHaptics, DefaultPreferences.scanHaptics),
+    undoRemove: booleanOr(undoRemove, DefaultPreferences.undoRemove),
   };
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
 }
 
 export function serializePreferences(preferences: Preferences): string {

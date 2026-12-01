@@ -30,16 +30,18 @@ function useIsHydrated(): boolean {
 /**
  * Opens the pantry database and runs migrations before rendering `children`.
  *
- * `SQLiteProvider` renders nothing until the database opens in an effect.
- * Effects don't run while prerendering, so mounting it during a static web
- * render would emit blank HTML for every page it wraps. The provider is
- * therefore skipped until the client has hydrated, at which point it mounts,
- * runs `migrate`, and exposes the database via `useSQLiteContext`.
+ * Nothing renders during the static web prerender. The database only exists
+ * in the browser (`SQLiteProvider` opens it in an effect, and effects don't
+ * run on the server), so any screen under it that calls `useSQLiteContext`
+ * would throw, as would native-only hooks such as `expo-audio`'s, failing the
+ * whole export. The exported HTML is therefore an empty shell, and the app
+ * renders once the client hydrates: the server and hydration renders both
+ * produce nothing, so they match.
  */
 export function PantryDatabaseProvider({ children }: { children: ReactNode }) {
   const isHydrated = useIsHydrated();
 
-  if (!isHydrated) return <>{children}</>;
+  if (!isHydrated) return null;
 
   return (
     <SQLiteProvider databaseName="pantry.db" onInit={migrate}>

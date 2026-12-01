@@ -14,6 +14,7 @@ import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
+import { usePreferences } from "@/hooks/use-preferences";
 
 /**
  * UPC-A is deliberately absent: iOS reports UPC-A codes as EAN-13 with a
@@ -35,6 +36,8 @@ export default function ScanScreen() {
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   const lockedRef = useRef(false);
   const beep = useAudioPlayer(ScanBeep);
+  const { preferences } = usePreferences();
+  const { scanSound, scanHaptics } = preferences;
   const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // The unlock timer outlives a fast navigation away from this tab, so clear it
@@ -56,9 +59,11 @@ export default function ScanScreen() {
       setScannedCode(data);
       // Seek first: the player keeps its position after a previous scan, so
       // replaying without rewinding is silent.
-      beep.seekTo(0);
-      beep.play();
-      if (Platform.OS !== "web") {
+      if (scanSound) {
+        beep.seekTo(0);
+        beep.play();
+      }
+      if (scanHaptics && Platform.OS !== "web") {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
       router.push(`/product/${data}`);
@@ -68,7 +73,7 @@ export default function ScanScreen() {
         setScannedCode(null);
       }, RescanDelayMs);
     },
-    [beep],
+    [beep, scanSound, scanHaptics],
   );
 
   // `null` means the permission state is still resolving.
