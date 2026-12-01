@@ -1,4 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 
 import PantryScreen from "@/app/(tabs)/index";
 import type { PantryItem } from "@/db/pantry";
@@ -12,6 +17,7 @@ const mockDb = {};
 jest.mock("expo-sqlite", () => ({ useSQLiteContext: () => mockDb }));
 
 jest.mock("@/lib/notifications", () => ({
+  ReminderLeadDays: 3,
   scheduleExpiryReminder: jest.fn().mockResolvedValue(null),
   cancelExpiryReminder: jest.fn().mockResolvedValue(undefined),
 }));
@@ -94,13 +100,46 @@ describe("PantryScreen", () => {
     );
   });
 
-  it("offers Edit and Remove as separate actions on a row", async () => {
+  it("offers edit and remove as separate, labelled buttons on a row", async () => {
     listPantryItems.mockResolvedValue([baseItem]);
 
     await renderScreen();
 
-    await waitFor(() => expect(screen.getByText("Edit")).toBeTruthy());
-    expect(screen.getByText("Remove")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "Change expiry date for Coca Cola",
+        }),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByRole("button", { name: "Remove Coca Cola" })).toBeTruthy();
+  });
+
+  it("opens the date field from the edit button and swaps it to Done", async () => {
+    listPantryItems.mockResolvedValue([baseItem]);
+
+    await renderScreen();
+
+    await fireEvent.press(
+      await screen.findByRole("button", {
+        name: "Change expiry date for Coca Cola",
+      }),
+    );
+
+    expect(screen.getByText("Expires on")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+  });
+
+  it("opens the date field from the expiry line too", async () => {
+    listPantryItems.mockResolvedValue([baseItem]);
+
+    await renderScreen();
+
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "No expiry set" }),
+    );
+
+    expect(screen.getByText("Expires on")).toBeTruthy();
   });
 
   it("counts down the days until expiry", async () => {
@@ -122,6 +161,8 @@ describe("PantryScreen", () => {
 
     await renderScreen();
 
-    await waitFor(() => expect(screen.getByText("Expired")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Expired yesterday")).toBeTruthy(),
+    );
   });
 });

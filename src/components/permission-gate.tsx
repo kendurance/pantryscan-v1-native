@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet } from "react-native";
 
+import { Button } from "./button";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 
@@ -51,7 +52,11 @@ export function PermissionGate({
         <ThemedText themeColor="textSecondary" style={styles.text}>
           {rationale}
         </ThemedText>
-        <ActionButton label="Grant access" onPress={() => void request()} />
+        <Button
+          variant="primary"
+          label="Grant access"
+          onPress={() => void request()}
+        />
       </Centered>
     );
   }
@@ -64,30 +69,12 @@ export function PermissionGate({
       <ThemedText type="small" themeColor="textSecondary" style={styles.text}>
         Access was denied permanently, so the app can no longer ask.
       </ThemedText>
-      <ActionButton
+      <Button
+        variant="primary"
         label="Open settings"
         onPress={() => void Linking.openSettings()}
       />
     </Centered>
-  );
-}
-
-function ActionButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => pressed && styles.pressed}
-    >
-      <ThemedView type="backgroundSelected" style={styles.button}>
-        <ThemedText type="smallBold">{label}</ThemedText>
-      </ThemedView>
-    </Pressable>
   );
 }
 
@@ -106,13 +93,5 @@ const styles = StyleSheet.create({
   },
   text: {
     textAlign: "center",
-  },
-  button: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

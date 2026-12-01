@@ -1,14 +1,16 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
+import { Button } from "./button";
 import { ExpiryDateField } from "./expiry-date-field";
-import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
 
 import type { Product } from "@/api/open-food-facts";
 import { useAddToPantry } from "@/api/queries";
+import { Icons } from "@/constants/icons";
 import { Spacing } from "@/constants/theme";
+import { notificationsSupported } from "@/lib/notifications";
 import { toast } from "@/lib/toast";
 
 export function AddToPantry({ product }: { product: Product }) {
@@ -41,21 +43,25 @@ export function AddToPantry({ product }: { product: Product }) {
 
   return (
     <ThemedView style={styles.container}>
-      <ExpiryDateField value={expiresOn} onChange={setExpiresOn} />
+      <ExpiryDateField
+        value={expiresOn}
+        onChange={setExpiresOn}
+        // Only promise a reminder where one can actually be scheduled: web and
+        // Android Expo Go have no local notifications.
+        helperText={
+          notificationsSupported
+            ? "We'll remind you before it expires."
+            : undefined
+        }
+      />
 
-      <Pressable
+      <Button
+        variant="primary"
+        icon={Icons.add}
+        label="Add to pantry"
+        loading={isPending}
         onPress={handleAdd}
-        disabled={isPending}
-        style={({ pressed }) => pressed && styles.pressed}
-      >
-        <ThemedView type="backgroundSelected" style={styles.addButton}>
-          {isPending ? (
-            <ActivityIndicator />
-          ) : (
-            <ThemedText type="smallBold">Add to pantry</ThemedText>
-          )}
-        </ThemedView>
-      </Pressable>
+      />
     </ThemedView>
   );
 }
@@ -63,16 +69,5 @@ export function AddToPantry({ product }: { product: Product }) {
 const styles = StyleSheet.create({
   container: {
     gap: Spacing.three,
-  },
-  addButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 44,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });
