@@ -31,9 +31,25 @@ jest.mock("@/db/pantry", () => ({
   updatePantryItemExpiry: jest.fn(),
 }));
 
+jest.mock("@/lib/confirm", () => ({ confirm: jest.fn() }));
+
+jest.mock("@/lib/toast", () => ({
+  toast: { success: jest.fn(), error: jest.fn(), info: jest.fn() },
+}));
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { listPantryItems } = require("@/db/pantry") as {
+const { listPantryItems, getPantryItem, deletePantryItem } = require("@/db/pantry") as {
   listPantryItems: jest.Mock;
+  getPantryItem: jest.Mock;
+  deletePantryItem: jest.Mock;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { confirm } = require("@/lib/confirm") as { confirm: jest.Mock };
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { toast } = require("@/lib/toast") as {
+  toast: { success: jest.Mock };
 };
 
 function renderScreen() {
@@ -164,5 +180,77 @@ describe("PantryScreen", () => {
     await waitFor(() =>
       expect(screen.getByText("Expired yesterday")).toBeTruthy(),
     );
+  });
+
+  describe("removing an item", () => {
+    async function pressRemove() {
+      await fireEvent.press(
+        await screen.findByRole("button", { name: "Remove Coca Cola" }),
+      );
+    }
+
+    it("asks for confirmation before removing", async () => {
+      listPantryItems.mockResolvedValue([baseItem]);
+      confirm.mockResolvedValue(false);
+
+      await renderScreen();
+      await pressRemove();
+
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Remove Coca Cola?",
+          confirmLabel: "Remove",
+          destructive: true,
+        }),
+      );
+    });
+
+    it("mentions the reminder only when the item has one", async () => {
+      listPantryItems.mockResolvedValue([
+        { ...baseItem, expiresOn: isoDaysFromNow(5), notificationId: "n-1" },
+      ]);
+      confirm.mockResolvedValue(false);
+
+      await renderScreen();
+      await pressRemove();
+
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "Its expiry reminder will be cancelled too.",
+        }),
+      );
+    });
+
+    it("leaves the item in place when cancelled", async () => {
+      listPantryItems.mockResolvedValue([baseItem]);
+      confirm.mockResolvedValue(false);
+
+      await renderScreen();
+      await pressRemove();
+
+      expect(deletePantryItem).not.toHaveBeenCalled();
+      expect(screen.getByText("Coca Cola")).toBeTruthy();
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it("removes the item and confirms with a toast", async () => {
+      listPantryItems
+        .mockResolvedValueOnce([baseItem])
+        .mockResolvedValue([]);
+      getPantryItem.mockResolvedValue(baseItem);
+      deletePantryItem.mockResolvedValue(undefined);
+      confirm.mockResolvedValue(true);
+
+      await renderScreen();
+      await pressRemove();
+
+      await waitFor(() =>
+        expect(deletePantryItem).toHaveBeenCalledWith(mockDb, baseItem.id),
+      );
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith("Removed Coca Cola"),
+      );
+      await waitFor(() => expect(screen.queryByText("Coca Cola")).toBeNull());
+    });
   });
 });
