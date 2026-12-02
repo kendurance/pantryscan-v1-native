@@ -2,18 +2,22 @@
 
 Scan a grocery barcode, get the product, track what's about to expire.
 
-Built with Expo SDK 57 · React Native 0.86 · React 19.2 · TanStack Query v5 · TypeScript · expo-router.
+Built with Expo SDK 58 · React Native 0.88 · React 19.3 · TanStack Query v5 · TypeScript · expo-router.
 
-| Launch | Empty pantry |
-| :---: | :---: |
-| <img src="assets/images/screenshots/v1/app_loading_screen.png" alt="Splash screen: the PantryScan cart logo centred on a pantry-brown background" width="300"> | <img src="assets/images/screenshots/v1/no_contents_in_pantry.png" alt="Empty pantry with the tiled jar-and-wheat backdrop and a Scan a barcode call to action" width="300"> |
+|                                                                              Launch                                                                              |                                                                                 Empty pantry                                                                                  |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="assets/images/screenshots/v1.1/app_loading_screen.png" alt="Splash screen: the PantryScan cart logo centred on a pantry-brown background" width="300"> | <img src="assets/images/screenshots/v1.1/no_contents_in_pantry.png" alt="Empty pantry with the tiled jar-and-wheat backdrop and a Scan a barcode call to action" width="300"> |
 
-| Light | Dark |
-| :---: | :---: |
-| <img src="assets/images/screenshots/v1/full_pantry_light_mode.png" alt="Pantry list in light mode showing scanned products with expiry countdowns" width="300"> | <img src="assets/images/screenshots/v1/full_pantry_dark_mode.png" alt="The same pantry list in dark mode" width="300"> |
+|                                                                                                            Light                                                                                                             |                                                        Dark                                                         |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------: |
+| <img src="assets/images/screenshots/v1.1/pantry_light_mode.png" alt="Pantry list in light mode: expired items grouped under an Expired heading, each row with a coloured expiry line and edit and remove icons" width="300"> | <img src="assets/images/screenshots/v1.1/pantry_dark_mode.png" alt="The same pantry list in dark mode" width="300"> |
 
-Real scans, not fixtures. Expired items sort to the top, and the rest count
-down to their reminder date.
+|                                                                              Editing an expiry date                                                                               |                                                                                           Settings                                                                                           |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="assets/images/screenshots/v1.1/edit_expiry_date.png" alt="A pantry row expanded to show the Expires on date field with a calendar icon and a Clear button" width="300"> | <img src="assets/images/screenshots/v1.1/settings_light_mode.png" alt="Settings screen: theme selector, reminder lead time and time, notification status, and scanning toggles" width="300"> |
+
+Real scans, not fixtures. When sorting by expiry, expired items are grouped
+at the top, and the rest count down to their reminder date.
 
 ## Why this was built
 
@@ -37,6 +41,17 @@ solution that only fails on a device, which is the interesting part.
 - **Scheduled local notifications:** Android channels, with the notification
   id stored on the row so deleting an item cancels its reminder instead of
   leaving an orphaned alert.
+- **Configurable reminders:** the lead time and time of day are settings, and
+  changing them moves every existing reminder. Rescheduling is debounced and
+  never runs twice at once, and each item gets its new reminder before the
+  old one is cancelled, so a failure never leaves it with none. An item added
+  too late for its normal reminder still gets one before it expires.
+- **Settings and a theme override:** System, Light or Dark, saved with a
+  synchronous read before the first render so the app never flashes the
+  wrong theme, and applied to native UI (tab bar, dialogs, date picker) as
+  well as React views.
+- **Forgiving removal:** a confirmation dialog, then an Undo toast for a few
+  seconds before the delete really happens. Swipe a row to remove it too.
 - **A real API client:** Open Food Facts answers `200` with `status: 0` for an
   unknown barcode, so transport success is translated into a domain error.
 
@@ -51,12 +66,12 @@ camera capture · audio recording · notifications · haptics · sensors · toas
 
 ### Prerequisites
 
-| Requirement | Notes |
-| --- | --- |
-| **Node 22+** | The database tests use `node:sqlite`, which is not in Node 20. |
-| **Android Studio** | For the SDK and an emulator. |
-| **JDK 17** | Android Studio bundles JDK 25, which React Native's NDK build rejects. `npm run android` finds a 17 automatically, or installs via `mise install java@temurin-17`. |
-| **Xcode** | iOS only. |
+| Requirement        | Notes                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Node 22+**       | The database tests use `node:sqlite`, which is not in Node 20.                                                                                                     |
+| **Android Studio** | For the SDK and an emulator.                                                                                                                                       |
+| **JDK 17**         | Android Studio bundles JDK 25, which React Native's NDK build rejects. `npm run android` finds a 17 automatically, or installs via `mise install java@temurin-17`. |
+| **Xcode**          | iOS only.                                                                                                                                                          |
 
 Add to your shell profile (`~/.zshrc`):
 
@@ -86,7 +101,7 @@ npm run android:go  # Expo Go instead: faster to start, no notifications
 ### Test and check
 
 ```bash
-npm test            # 44 tests: API parsing, SQL, migrations, mutations, screens
+npm test            # 148 tests: API parsing, SQL, migrations, mutations, reminders, screens
 npm run lint
 npx tsc --noEmit
 ```
@@ -99,10 +114,10 @@ An emulator camera cannot scan, so the product route can be opened directly to
 exercise the whole path: `/product/<barcode>` on web, or a deep link on a
 device:
 
-| Barcode | Case |
-| --- | --- |
-| `5000112637922` | Coca-Cola: full data |
-| `3017620422003` | Nutella: missing quantity |
+| Barcode         | Case                                     |
+| --------------- | ---------------------------------------- |
+| `5000112637922` | Coca-Cola: full data                     |
+| `3017620422003` | Nutella: missing quantity                |
 | `0000000000000` | Not found (a `200` carrying `status: 0`) |
 
 ```bash
@@ -111,24 +126,31 @@ open http://localhost:8081/product/5000112637922
 
 # android
 adb shell am start -a android.intent.action.VIEW \
-  -d "pantryscanv1native://product/5000112637922"
+  -d "pantryscan://product/5000112637922"
 ```
 
 ## Project layout
 
 ```
 src/
-  app/          # expo-router routes: (tabs), labs/, product/[barcode]
+  app/          # expo-router routes: (tabs), labs/, product/[barcode], settings
   api/          # Open Food Facts client (no React) + query hooks
   db/           # SQLite schema, migrations, pantry queries
   components/   # shared UI, including the four-state PermissionGate
-  lib/          # query client, notifications, dates, toasts
+  lib/          # query client, notifications, reminders, preferences, dates, toasts
 ```
 
 Two conventions worth naming: `src/api/` contains no React, so the fetch layer
 is testable without rendering; and migrations are versioned with
 `PRAGMA user_version`, with a test that upgrades a v1 database to prove
 existing rows survive.
+
+## Data
+
+Product data comes from [Open Food Facts](https://openfoodfacts.org), a free,
+crowdsourced food database, under the
+[Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+The app credits it in Settings.
 
 ## Design
 
@@ -137,12 +159,12 @@ which also documents the palette used throughout the app.
 
 <img src="assets/images/pantryscan-asset-sheet.jpeg" alt="Asset sheet: app icon, splash logo, Android adaptive foreground, favicon, background pattern, and the four brand colours" width="700">
 
-| | |
-| --- | --- |
-| `#8B5E34` | Pantry brown: splash and adaptive icon background |
+|           |                                                    |
+| --------- | -------------------------------------------------- |
+| `#8B5E34` | Pantry brown: splash and adaptive icon background  |
 | `#1f6f4a` | Accent green, also the notification channel colour |
-| `#F5E6D3` | Warm beige: light-theme surfaces |
-| `#4A4A4A` | Charcoal: body text on light surfaces |
+| `#F5E6D3` | Warm beige: light-theme surfaces                   |
+| `#4A4A4A` | Charcoal: body text on light surfaces              |
 
 ## What comes next
 
@@ -157,3 +179,10 @@ background, which currently cover-fits rather than repeats.
   behind a guard and reminders are skipped there.
 - **Sensors and haptics are no-ops on web**, and `expo-sensors` has no listener
   support in a browser at all. The labs say so rather than appearing broken.
+- **Reminders can arrive a few minutes late on Android.** Without the exact
+  alarm permission (which Android 14 reserves for alarm and calendar apps),
+  the system may defer them to save battery. For an expiry nudge, that is
+  fine.
+- **The static web export is an app shell.** The database only exists in the
+  browser, so exported pages render once the app loads rather than as
+  prerendered HTML.
