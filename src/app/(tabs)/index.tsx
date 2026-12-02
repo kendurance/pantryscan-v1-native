@@ -412,7 +412,8 @@ const styles = StyleSheet.create({
   },
   row: {
     gap: Spacing.three,
-    padding: Spacing.three,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.three,
     borderRadius: Spacing.three,
   },
   rowMain: {
