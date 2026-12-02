@@ -1,9 +1,12 @@
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StyleSheet } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Toast from "react-native-toast-message";
 
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
+import { toastConfig } from "@/components/undo-toast";
 import { PantryDatabaseProvider } from "@/db/pantry-database-provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { initPreferences } from "@/lib/preferences";
@@ -20,26 +23,36 @@ export default function RootLayout() {
   useAppStateFocusManager();
 
   return (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{ persister, maxAge: PersistMaxAge }}
-    >
-      {/* At the root rather than scoped to the tab group: /product/[barcode]
+    // Required at the root for any gesture-handler gesture, such as swiping a
+    // pantry row to remove it.
+    <GestureHandlerRootView style={styles.root}>
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{ persister, maxAge: PersistMaxAge }}
+      >
+        {/* At the root rather than scoped to the tab group: /product/[barcode]
           writes to the pantry too, and it renders outside (tabs). */}
-      <PantryDatabaseProvider>
-        <ThemeProvider
-          value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-        >
-          <AnimatedSplashOverlay />
-          <Stack>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="labs" options={{ headerShown: false }} />
-            <Stack.Screen name="settings" options={{ title: "Settings" }} />
-          </Stack>
-          {/* Rendered last so toasts sit above every screen in the stack. */}
-          <Toast />
-        </ThemeProvider>
-      </PantryDatabaseProvider>
-    </PersistQueryClientProvider>
+        <PantryDatabaseProvider>
+          <ThemeProvider
+            value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
+          >
+            <AnimatedSplashOverlay />
+            <Stack>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="labs" options={{ headerShown: false }} />
+              <Stack.Screen name="settings" options={{ title: "Settings" }} />
+            </Stack>
+            {/* Rendered last so toasts sit above every screen in the stack. */}
+            <Toast config={toastConfig} />
+          </ThemeProvider>
+        </PantryDatabaseProvider>
+      </PersistQueryClientProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

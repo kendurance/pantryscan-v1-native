@@ -40,6 +40,7 @@ describe("parsePreferences", () => {
         }),
       ),
     ).toEqual({
+      ...DefaultPreferences,
       theme: "dark",
       reminderLeadDays: 7,
       reminderTime: { hour: 18, minute: 30 },
@@ -80,8 +81,7 @@ describe("parsePreferences", () => {
         }),
       ),
     ).toEqual({
-      theme: DefaultPreferences.theme,
-      reminderLeadDays: DefaultPreferences.reminderLeadDays,
+      ...DefaultPreferences,
       reminderTime: { hour: 7, minute: 15 },
     });
   });
@@ -103,10 +103,50 @@ describe("parsePreferences", () => {
       theme: "light" as const,
       reminderLeadDays: 0,
       reminderTime: { hour: 6, minute: 45 },
+      pantrySort: { field: "name" as const, direction: "desc" as const },
+      scanSound: false,
+      scanHaptics: false,
+      undoRemove: false,
     };
     expect(parsePreferences(serializePreferences(preferences))).toEqual(
       preferences,
     );
+  });
+
+  it("reads the newer fields: sort, scan feedback, and undo", () => {
+    expect(
+      parsePreferences(
+        stored({
+          pantrySort: { field: "brand", direction: "desc" },
+          scanSound: false,
+          scanHaptics: false,
+          undoRemove: false,
+        }),
+      ),
+    ).toEqual({
+      ...DefaultPreferences,
+      pantrySort: { field: "brand", direction: "desc" },
+      scanSound: false,
+      scanHaptics: false,
+      undoRemove: false,
+    });
+  });
+
+  it("defaults the newer fields for a value saved before they existed", () => {
+    expect(
+      parsePreferences(stored({ theme: "dark", reminderLeadDays: 1 })),
+    ).toEqual({ ...DefaultPreferences, theme: "dark", reminderLeadDays: 1 });
+  });
+
+  it("rejects an invalid sort or a non-boolean toggle", () => {
+    const parsed = parsePreferences(
+      stored({
+        pantrySort: { field: "price", direction: "asc" },
+        scanSound: "yes",
+      }),
+    );
+    expect(parsed.pantrySort).toEqual(DefaultPreferences.pantrySort);
+    expect(parsed.scanSound).toBe(true);
   });
 });
 

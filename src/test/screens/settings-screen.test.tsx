@@ -158,4 +158,29 @@ describe("SettingsScreen", () => {
 
     expect(screen.getByText("Product data from Open Food Facts")).toBeTruthy();
   });
+
+  it("toggles undo after removing", async () => {
+    await render(<SettingsScreen />);
+
+    await fireEvent(
+      screen.getByRole("switch", { name: "Undo after removing" }),
+      "valueChange",
+      false,
+    );
+
+    expect(getPreferences().undoRemove).toBe(false);
+  });
+
+  it("toggles the scan beep and vibration separately", async () => {
+    await render(<SettingsScreen />);
+
+    await fireEvent(
+      screen.getByRole("switch", { name: "Beep on scan" }),
+      "valueChange",
+      false,
+    );
+
+    expect(getPreferences().scanSound).toBe(false);
+    expect(getPreferences().scanHaptics).toBe(true);
+  });
 });

@@ -9,6 +9,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   View,
 } from "react-native";
 
@@ -21,7 +22,7 @@ import { PickerField, WebPickerInput } from "@/components/picker-field";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Icons } from "@/constants/icons";
-import { MaxContentWidth, Spacing } from "@/constants/theme";
+import { Brand, MaxContentWidth, Spacing } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { usePreferences } from "@/hooks/use-preferences";
 import {
@@ -63,6 +64,8 @@ export default function SettingsScreen() {
       >
         <AppearanceSection />
         <RemindersSection />
+        <PantrySection />
+        <ScanningSection />
         <AboutSection />
       </ScrollView>
     </ThemedView>
@@ -343,6 +346,75 @@ function StatusLine({
       <ThemedText type="smallBold" themeColor={color}>
         {text}
       </ThemedText>
+    </View>
+  );
+}
+
+function PantrySection() {
+  const { preferences, setPreference } = usePreferences();
+
+  return (
+    <Section title="Pantry">
+      <SwitchRow
+        label="Undo after removing"
+        description="Removed items can be brought back for a few seconds."
+        value={preferences.undoRemove}
+        onValueChange={(value) => setPreference("undoRemove", value)}
+      />
+    </Section>
+  );
+}
+
+function ScanningSection() {
+  const { preferences, setPreference } = usePreferences();
+
+  return (
+    <Section title="Scanning">
+      <SwitchRow
+        label="Beep on scan"
+        value={preferences.scanSound}
+        onValueChange={(value) => setPreference("scanSound", value)}
+      />
+      {/* No vibration motor to drive on the web. */}
+      {Platform.OS !== "web" && (
+        <SwitchRow
+          label="Vibrate on scan"
+          value={preferences.scanHaptics}
+          onValueChange={(value) => setPreference("scanHaptics", value)}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** A labelled on/off setting. The whole row is the switch's label. */
+function SwitchRow({
+  label,
+  description,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  description?: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.aboutRow}>
+      <View style={styles.linkText}>
+        <ThemedText type="small">{label}</ThemedText>
+        {description && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {description}
+          </ThemedText>
+        )}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        accessibilityLabel={label}
+        trackColor={{ true: Brand.green }}
+      />
     </View>
   );
 }

@@ -18,3 +18,24 @@ jest.mock("@/lib/preferences-storage", () => {
     },
   };
 });
+
+/**
+ * `ReanimatedSwipeable` needs Reanimated's native worklets runtime, which Jest
+ * does not have. Swiping is a device-only interaction anyway, so rows render
+ * as plain children here, with the methods a parent may call stubbed.
+ */
+jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
+  const { forwardRef, useImperativeHandle } = jest.requireActual("react");
+  const Swipeable = forwardRef(
+    ({ children }: { children: unknown }, ref: unknown) => {
+      useImperativeHandle(ref, () => ({
+        close: () => {},
+        openLeft: () => {},
+        openRight: () => {},
+        reset: () => {},
+      }));
+      return children;
+    },
+  );
+  return { __esModule: true, default: Swipeable };
+});

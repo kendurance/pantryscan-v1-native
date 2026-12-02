@@ -36,4 +36,21 @@ export const toast = {
       position: options?.position ?? "bottom",
     });
   },
+  /**
+   * "Removed X" with an Undo button, visible for `durationMs`. The caller owns
+   * the actual timing of the action; this only shows the offer.
+   */
+  undo(text1: string, onUndo: () => void, durationMs: number) {
+    Toast.show({
+      type: "undo",
+      text1,
+      props: { onUndo },
+      visibilityTime: durationMs,
+      position: "bottom",
+    });
+  },
+  /** Dismisses whichever toast is showing. */
+  hide() {
+    Toast.hide();
+  },
 };
