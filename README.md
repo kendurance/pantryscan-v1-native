@@ -90,13 +90,20 @@ npm run ios
 npm run web
 ```
 
-`npm run android` builds a standalone app. That is required for notifications,
-which Expo Go dropped on Android in SDK 53, and it is the only way to see the
-real app icon and splash screen.
+`npm run android` builds a development build: the app with its native code
+compiled in, plus a developer menu. Expo Go cannot run PantryScan, because the
+on-device AI library (`react-native-executorch`) is native code that Expo Go
+does not include.
+
+Day to day, start the bundler and open the installed development build:
 
 ```bash
-npm run android:go  # Expo Go instead: faster to start, no notifications
+npx expo start --dev-client
 ```
+
+JavaScript changes still reload instantly. Rebuild with `npm run android` only
+after adding or upgrading a package with native code, or changing `app.json`
+plugins.
 
 ### Test and check
 

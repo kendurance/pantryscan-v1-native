@@ -28,12 +28,17 @@ After scanning a barcode, the user still has to read the expiry date off the pac
 ### Facts the decision rests on (verify the numbers against the installed version)
 
 - **Library:** `react-native-executorch` (Software Mansion). Vision-language support arrived in v0.8.0. Requires the New Architecture, which SDK 58 already uses.
-- **Packages (checked on npm 2026-12-02):** `react-native-executorch` 0.11.1, peers: `react-native >=0.83`, `react-native-worklets >=0.10 <0.14` (we have 0.13.0), `react-native-blob-util`, `@kesha-antonov/react-native-background-downloader`. Expo fetcher: `react-native-executorch-expo-resource-fetcher` 0.11.0 (peers: expo, expo-file-system, expo-asset, all installed). The scoped name `@react-native-executorch/expo-resource-fetcher` does not exist on npm.
+- **Packages (verified in Phase 0, 2026-12-02):** `react-native-executorch` 0.11.1 plus its required peer `react-native-blob-util`. Worklets range `>=0.10 <0.14` (we have 0.13.0); Expo's Babel preset already adds the worklets plugin. The background downloader peer and `react-native-executorch-expo-resource-fetcher` serve only the legacy (pre-0.11) API and are not used.
+- **API (0.11):** no `initExecutorch` and no fetcher adapter. Models come from the `models` registry (`models.llm.LFM2_5_VL_450M.DEFAULT`, `.XNNPACK_8DA4W`, `.VULKAN_8DA4W`). Load with `download(config, { signal, onProgress })` then `createLLMChatSession(files, options)`, or the `useLLMChatSession` hook. `sendMessage([{ kind: "image", image }, prompt])` takes the image as raw RGB pixels (`ImageBuffer`); the library has no file decoder, so photos are decoded with `jpeg-js` after `expo-image-manipulator` crops and shrinks them. The model preprocessor letterboxes every image into 512x512. Options used: `resetOnTurn: true`, `generationConfig: { maxNewTokens, temperature: 0 }`.
+- **A session remembers every photo (found 2026-12-02).** `resetOnTurn` clears only the KV cache; the session still keeps its whole message history, images included, and re-sends all of it every turn. 0.11 has no way to clear the history. In the lab, the vision encoder ran 1, 2, 3... times on successive reads, and later reads answered about earlier photos. So every read needs a fresh session (the lab disposes and recreates it after each read, about 5 s to reload on the emulator), or Phase 1 drives the lower-level `llm.createLLMRunner` directly. Decide in Phase 1 from Pixel load times. Of the emulator results before this fix, only the first read after each model load is valid.
+- **Interrupting:** supported. `session.stop()` ends the turn with `finishReason: "cancelled"`.
+- **Telemetry:** the library reports an anonymous event to its maintainers on each model download unless `setTelemetryEnabled(false)` is called. `src/lib/on-device-ai.ts` turns it off at startup, which the "photos never leave the device" claim relies on.
+- **Backend:** on Android, `DEFAULT` resolves to the first available of QNN (NPU), Vulkan (GPU), XNNPACK (CPU). Which one the Pixel 10 gets, and how it performs against CPU, is a Phase 0 measurement.
 - **Models:** `LFM2_5_VL_450M` and `LFM2_5_VL_1_6B`. The docs list the family at 376 MB to 2.36 GB combined, so roughly 400 MB for the small one and up to about 2.4 GB for the large one.
 - **RAM (estimates, not yet measured):** under 1 GB for 450M, 2 to 3 GB for 1.6B while running. The library's setup guide asks for at least 4 GB of device RAM for LLMs.
-- **Minimum OS:** Android 13, iOS 17.
+- **Minimum OS:** the library docs say Android 13 and iOS 17, but its Android `minSdkVersion` is 26 (Android 8.0). The app's default was 24. **Decided 2026-12-02:** the app's minimum is now Android 8.0 (API 26), set with `expo-build-properties` in `app.json`; Android 7.x is dropped. The Android 13 requirement stays a runtime check (`capability.ts`).
 - **Expo Go cannot run it.** The project moves to a development build.
-- **Model file management** is built into the resource fetcher: `listDownloadedModels()`, `getFilesTotalSize()`, `deleteResources()`, download progress, and cancel.
+- **Model file management is not built in (0.11).** The fetcher has download progress, abort (with resume), and `forceDownload`, but no list, size, or delete functions; those were legacy API. PantryScan builds its own (Phase 2). Files are cached as `<dir>/react-native-executorch/<djb2 hash of URL>_<file name>`, where `<dir>` is the app's external files directory on Android (`getExternalFilesDir`, still app-private and deleted on uninstall) and Documents on iOS. The library sizes a download with a `HEAD` request reading `x-linked-size`, then `content-length`.
 - **Test device:** Pixel 10.
 
 ### Reliability expectations
@@ -82,11 +87,11 @@ This phase is a go/no-go gate. If the Standard model does not reach the accuracy
    - Document the new daily workflow in the README's Running it section: `npx expo start --dev-client`. JavaScript changes still hot reload. Native dependency changes need a rebuild.
 3. **Compatibility checks before installing (record findings in the PR description):**
    - The library's compatibility table lists a version that supports RN 0.88 / Expo SDK 58.
-   - The Expo resource fetcher is `react-native-executorch-expo-resource-fetcher` (see Facts). Check whether the library's other peers (`react-native-blob-util`, `@kesha-antonov/react-native-background-downloader`) are still required when the Expo fetcher is used, and install only what is needed.
-   - **Android minSdk impact.** The library requires Android 13 (API 33). Check whether installing it forces the whole app's `minSdkVersion` to 33. If it does, the entire app would stop installing on Android 12 and older. Stop and raise this as a decision before continuing (options: accept Android 13+ for the app, or find a way to keep the feature gated at runtime only).
-   - Whether a running generation can be interrupted (needed for the timeout in Phase 4). If it cannot, a timeout only abandons the result while the model keeps running, so Retake must wait for the run to end. Record which case applies; Phase 3 designs for it.
+   - Done: see Facts (packages, API, telemetry). Only `react-native-blob-util` is needed beside the library.
+   - **Android minSdk impact.** Done: the library forces API 26, not 33; the app now targets Android 8.0+ (see Facts, Minimum OS).
+   - Whether a running generation can be interrupted. Done: yes, `session.stop()` (see Facts). The "busy, Retake disabled" fallback in Phases 1 and 3 is not needed unless a device test shows `stop()` returning late.
    - Exact model constant names and file sizes in the installed version.
-4. **Install** `react-native-executorch` and the Expo resource fetcher with `npx expo install`. Call `initExecutorch(...)` once at startup through a platform-split module (for example `src/lib/executorch-init.ts` plus a no-op `executorch-init.web.ts`) that `src/app/_layout.tsx` imports, so the web export never loads the native library (see the Web rule).
+4. **Install** `react-native-executorch`, `react-native-blob-util`, `expo-image-manipulator`, and `jpeg-js`. Startup setup (`setTelemetryEnabled(false)`) lives in the platform-split `src/lib/on-device-ai.ts` / `.web.ts`, called from `src/app/_layout.tsx` (see the Web rule).
 5. **Spike screen:** add `src/app/labs/date-reader.tsx` and list it on the Labs tab as "Date reader". It should:
    - Take a photo (reuse the camera capture lab's approach).
    - Download the Standard model with a progress bar.
@@ -128,7 +133,7 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
    - Rejects impossible dates (2026-02-30) and anything outside a sane window (one year in the past to ten years ahead) as `none`.
    - Garbage, multiple different dates, or empty output becomes `none`.
    - Day/month order (D10): takes the locale order as a parameter. A numeric date that is valid both ways becomes `ambiguous`, with the locale's reading first. Test both locales and the ambiguous cases.
-5. **`prepare-image.ts`:** crop the photo to the on-screen frame and downscale it before sending (`npx expo install expo-image-manipulator`). Smaller input means faster reads and less memory.
+5. **`prepare-image.ts`:** written in Phase 0 for the spike: crops to the frame, shrinks to 512 px on the longest side, decodes to RGB with `jpeg-js`. Phase 1 adds tests (with the native modules mocked) and deletes its output file after the read.
 6. **`capability.ts`:** `getSmartDateSupport()` returns `{ supported, reason?, allowedModels }` using:
    - Platform (web is never supported).
    - OS version (Android 13+, iOS 17+).
@@ -140,7 +145,7 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
    - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it).
    - Lives in a platform-split file; `read-expiry-date.web.ts` returns `{ kind: "error", reason: "unavailable" }`.
    - Never throws: every failure becomes an `error` result.
-8. **Jest:** mock `react-native-executorch` in `src/test/setup.ts` so CI never loads native code.
+8. **Jest:** a basic mock of `react-native-executorch` is already in `src/test/setup.ts` (Phase 0). Extend it as needed.
 
 Acceptance: tests for `parse-response` (at least 15 cases, including ambiguous day/month in both locales), `prompt` (snapshot test, so every prompt change shows up in review), `capability` (platform, OS version, RAM boundaries), and `readExpiryDate` with the mocked model (found, none, timeout, model throws).
 
@@ -160,11 +165,11 @@ Branch: `feat/smart-date-models`
    - `testRuns: { [modelId]: { ms: number; ok: boolean } }` (Phase 5 test button).
 3. **`src/hooks/use-smart-date-models.ts`:** one hook the UI uses for everything about model files:
    - Status per model: `not-downloaded` | `downloading` (with percent) | `ready` (with size on disk).
-   - `getDownloadSize(modelId)` from the fetcher, so the consent prompt shows the real size instead of a hardcoded number.
+   - `getDownloadSize(modelId)`: the library has no size API in 0.11, so sum `HEAD` requests over the model's three URLs (`x-linked-size`, else `content-length`), the same way the library does. The consent prompt shows the real size instead of a hardcoded number.
    - `download(modelId)`, `cancelDownload()`.
    - `switchModel(to)` as a transaction (D3), in steps the Settings screen drives: `beginSwitch(to)` checks free space for both models and downloads `to`; the Phase 5 test runs; then `commitSwitch()` deletes the previous model and updates the preference, or `rollbackSwitch()` deletes `to`. A failed or cancelled download, or a rollback, leaves the previous model and preference untouched. If the app is killed mid-switch, clean up the half-finished side on next launch.
-   - `deleteAll()` and `totalBytesOnDisk`.
-4. **Android backup exclusion.** Android Auto Backup includes the app's files by default and has a small per-app quota. A model file could push the app over the quota and stop the pantry database from being backed up too. Exclude the model directory (the library stores files under `{DocumentDirectory}/react-native-executorch/`) from backup using backup rules applied through a config plugin. Verify the current Android rules format (`dataExtractionRules` for Android 12+, `fullBackupContent` for older) in the Android docs.
+   - `deleteAll()` and `totalBytesOnDisk`: own implementation over the cache folder (see Facts), using `react-native-blob-util`'s file system API, since that is where the library resolves the folder. Status `ready` means all three of a model's files exist at their cache paths. Keep the path logic in one module, with a test pinning it against the library version, because a library change to the cache layout would orphan files.
+4. **Android backup exclusion.** Android Auto Backup includes the app's files by default and has a small per-app quota. A model file could push the app over the quota and stop the pantry database from being backed up too. Exclude the model directory (on Android the library stores files under the app's external files directory, `getExternalFilesDir()/react-native-executorch/`, so the rule uses the `external` domain) from backup using backup rules applied through a config plugin. Verify the current Android rules format (`dataExtractionRules` for Android 12+, `fullBackupContent` for older) in the Android docs.
 5. **Uninstall behavior:** no work needed. The model folder is inside the app's own storage, which Android and iOS delete on uninstall. State this in the README.
 
 Acceptance: tests for the switch transaction (old model kept when the new download fails or is rolled back; old model deleted only on commit; recovery after a mid-switch kill), preference parsing with the new fields (valid, missing, invalid), and health record parsing. Manual: download, switch, delete all on the Pixel, checking storage in Android Settings each time.
