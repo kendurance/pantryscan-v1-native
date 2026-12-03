@@ -74,6 +74,19 @@ export function checkUnfinishedRead(): SmartDateNotice | "counted" | "none" {
   const health = getHealth();
   if (!health.inFlight) return "none";
 
+  // Died testing the new model of a switch (Phase 5): that says nothing
+  // about the model in use, so nothing is counted. The switch itself rolls
+  // back at launch (recoverSwitch), and the user is told once.
+  const pending = health.pendingSwitch;
+  if (
+    pending &&
+    health.inFlight.modelId === pending.to &&
+    getPreferences().smartDateModel === pending.from
+  ) {
+    updateHealth({ inFlight: null, notice: "test-crashed" });
+    return "test-crashed";
+  }
+
   const unfinished = health.consecutiveUnfinished + 1;
   if (unfinished < StepDownAfter) {
     updateHealth({ inFlight: null, consecutiveUnfinished: unfinished });
@@ -107,6 +120,13 @@ export function takeNotice(): { title: string; message: string } | null {
   const { notice } = getHealth();
   if (!notice) return null;
   updateHealth({ notice: null });
+  if (notice === "test-crashed") {
+    return {
+      title: "Kept the Standard model",
+      message:
+        "The Enhanced model closed the app while it was being tested on this phone, so PantryScan stayed on the Standard model.",
+    };
+  }
   return notice === "stepped-down"
     ? {
         title: "Switched to the Standard model",

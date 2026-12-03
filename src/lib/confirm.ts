@@ -5,6 +5,8 @@ export type ConfirmOptions = {
   message?: string;
   /** Text for the button that goes ahead, such as "Remove". */
   confirmLabel: string;
+  /** Text for the button that declines. Defaults to "Cancel". */
+  cancelLabel?: string;
   /** Styles the confirm button as destructive (red on iOS). */
   destructive?: boolean;
 };
@@ -20,6 +22,7 @@ export function confirm({
   title,
   message,
   confirmLabel,
+  cancelLabel = "Cancel",
   destructive,
 }: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
@@ -27,7 +30,7 @@ export function confirm({
       title,
       message,
       [
-        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: cancelLabel, style: "cancel", onPress: () => resolve(false) },
         {
           text: confirmLabel,
           style: destructive ? "destructive" : "default",

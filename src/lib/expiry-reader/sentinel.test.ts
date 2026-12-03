@@ -161,6 +161,30 @@ describe("crash sentinel (D6)", () => {
   });
 });
 
+describe("a crash while testing a new model (Phase 5)", () => {
+  it("is not counted against the model in use, and is told once", () => {
+    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
+    markReadStarted("enhanced");
+
+    expect(relaunch()).toBe("test-crashed");
+
+    expect(getHealth()).toMatchObject({
+      inFlight: null,
+      consecutiveUnfinished: 0,
+      notice: "test-crashed",
+    });
+    expect(getPreferences().smartDateReading).toBe(true);
+    expect(takeNotice()?.title).toBe("Kept the Standard model");
+    expect(takeNotice()).toBeNull();
+  });
+
+  it("still counts a crash on the model in use during a switch", () => {
+    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
+
+    expect(killedRead()).toBe("counted");
+  });
+});
+
 describe("slow reads", () => {
   function timedOut() {
     markReadStarted("standard");

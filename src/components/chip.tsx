@@ -12,6 +12,8 @@ type ChipProps = {
   onPress: () => void;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Dimmed and not pressable, such as an option this phone cannot use. */
+  disabled?: boolean;
   /** Extra content after the label, such as a sort direction arrow. */
   children?: ReactNode;
 };
@@ -27,17 +29,22 @@ export function Chip({
   onPress,
   accessibilityLabel,
   accessibilityHint,
+  disabled = false,
   children,
 }: ChipProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
+      disabled={disabled}
       hitSlop={4}
-      style={({ pressed }) => pressed && styles.pressed}
+      style={({ pressed }) => [
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
       <ThemedView
         type={selected ? "backgroundSelected" : "backgroundElement"}
@@ -66,5 +73,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  disabled: {
+    opacity: 0.4,
   },
 });

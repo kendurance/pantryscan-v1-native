@@ -151,13 +151,15 @@ export function ExpiryDateField({
         )}
 
         {value && (
+          // Icon only: with the Scan button beside it, a text label left
+          // the row too tight on a phone.
           <Button
             variant="ghost"
+            iconOnly
             icon={Icons.clear}
-            label="Clear"
             accessibilityLabel="Clear expiry date"
             onPress={() => onChange(undefined)}
-            style={styles.clear}
+            style={styles.iconButton}
           />
         )}
       </View>
@@ -192,9 +194,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.two,
-  },
-  clear: {
-    paddingHorizontal: Spacing.three,
   },
   iconButton: {
     paddingHorizontal: Spacing.three,

@@ -1,7 +1,7 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { SegmentedControl } from "@expo/ui/community/segmented-control";
 import Constants from "expo-constants";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AppState,
   Linking,
@@ -9,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from "react-native";
 
@@ -19,10 +18,12 @@ import { Chip } from "@/components/chip";
 import { FieldLabel } from "@/components/field-label";
 import { Icon } from "@/components/icon";
 import { PickerField, WebPickerInput } from "@/components/picker-field";
+import { Section, SwitchRow } from "@/components/settings-rows";
+import { SmartDateSettings } from "@/components/smart-date-settings";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Icons } from "@/constants/icons";
-import { Brand, MaxContentWidth, Spacing } from "@/constants/theme";
+import { MaxContentWidth, Spacing } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { usePreferences } from "@/hooks/use-preferences";
 import {
@@ -66,21 +67,10 @@ export default function SettingsScreen() {
         <RemindersSection />
         <PantrySection />
         <ScanningSection />
+        <SmartDateSettings />
         <AboutSection />
       </ScrollView>
     </ThemedView>
-  );
-}
-
-/** A headed group of settings on a card. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <FieldLabel heading>{title}</FieldLabel>
-      <ThemedView type="backgroundElement" style={styles.card}>
-        {children}
-      </ThemedView>
-    </View>
   );
 }
 
@@ -135,7 +125,9 @@ function RemindersSection() {
               key={days}
               label={leadDaysLabel(days)}
               accessibilityLabel={
-                days === 0 ? "On the day it expires" : `${leadDaysLabel(days)} before`
+                days === 0
+                  ? "On the day it expires"
+                  : `${leadDaysLabel(days)} before`
               }
               selected={preferences.reminderLeadDays === days}
               onPress={() => {
@@ -276,9 +268,15 @@ function NotificationStatus() {
     try {
       const sent = await sendTestReminder(preferences);
       if (sent) {
-        toast.success("Test reminder on its way", "It should arrive in a few seconds.");
+        toast.success(
+          "Test reminder on its way",
+          "It should arrive in a few seconds.",
+        );
       } else {
-        toast.error("Couldn't send a test reminder", "Notifications are turned off.");
+        toast.error(
+          "Couldn't send a test reminder",
+          "Notifications are turned off.",
+        );
       }
     } catch (error) {
       toast.error(
@@ -387,38 +385,6 @@ function ScanningSection() {
   );
 }
 
-/** A labelled on/off setting. The whole row is the switch's label. */
-function SwitchRow({
-  label,
-  description,
-  value,
-  onValueChange,
-}: {
-  label: string;
-  description?: string;
-  value: boolean;
-  onValueChange: (value: boolean) => void;
-}) {
-  return (
-    <View style={styles.aboutRow}>
-      <View style={styles.linkText}>
-        <ThemedText type="small">{label}</ThemedText>
-        {description && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {description}
-          </ThemedText>
-        )}
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        accessibilityLabel={label}
-        trackColor={{ true: Brand.green }}
-      />
-    </View>
-  );
-}
-
 function AboutSection() {
   const version = Constants.expoConfig?.version ?? "unknown";
 
@@ -481,14 +447,6 @@ const styles = StyleSheet.create({
     gap: Spacing.four,
     padding: Spacing.four,
     paddingBottom: Spacing.six,
-  },
-  section: {
-    gap: Spacing.two,
-  },
-  card: {
-    gap: Spacing.three,
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
   },
   field: {
     gap: Spacing.two,

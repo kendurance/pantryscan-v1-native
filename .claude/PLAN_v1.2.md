@@ -291,6 +291,16 @@ Add a **Smart date reading** section to `src/app/settings.tsx`, using the existi
 
 Acceptance: settings screen tests for supported, unsupported, downloading, and ready states (model hook mocked). Manual: every path on the Pixel.
 
+As built (2026-12-03):
+- **Where it lives:** the section is `src/components/smart-date-settings.tsx`, shown between Scanning and About. `Section` and `SwitchRow` moved into `src/components/settings-rows.tsx` so both files can use them. The section is hidden on the web (D9).
+- **Sample photo:** `assets/images/sample-label.jpg` is a crop from the Phase 1 Pixel run (paprika jar, "BB SEP 07 28", read correctly as 2028-09-07), cut down to 270×204 so only the label shows. The date is far enough ahead to stay inside the read window until late 2029. `model-test.ts` runs the test. It counts as slow when the reply time alone (`lastReadMs`) is over 10 s, half the read timeout; `ok` means it read 2028-09-07 exactly.
+- **Switching models:** picking the other model asks first (exact size, and mobile data noted), then `beginSwitch`. Enhanced is tested automatically and kept if the test is not slow. Otherwise a panel offers **Keep Enhanced** or **Stay on Standard**. The panel also shows for any downloaded switch still waiting, for example after leaving Settings mid-switch. Switching to Standard is kept without a test.
+- **Crash during the switch test:** the sentinel does not count it, because it was not the model in use. Launch recovery rolls the switch back, and a one-time alert says the app stayed on Standard (notice `test-crashed`).
+- **Turning it off:** this stops a running download. If the current model is on disk, the app asks "Also delete the downloaded model ({size})?" with Delete and Keep. `confirm` gained an optional `cancelLabel` for this.
+- **Low memory:** `Chip` gained `disabled`, used for Enhanced on phones below its memory minimum, with the reason in the model's status line.
+- **Downloading from Settings:** when the selected model is not on disk (after Delete all, or never downloaded), a **Download {model}** button appears. It asks first with the size, checks free space, then downloads. Tapping the chip of the model already selected does nothing, so nothing downloads by accident.
+- **Labs:** the temporary "Turn it back on" button is gone; the Model storage panel keeps its counters line.
+
 ---
 
 ## Phase 6: Accuracy evaluation
