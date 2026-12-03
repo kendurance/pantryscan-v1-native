@@ -22,4 +22,27 @@ export const SmartDateModel = {
    * this sits below the marketed size.
    */
   minMemoryBytes: 3.5 * GB,
+  /**
+   * Where the model comes from, for the Labs screen and the README. Checked
+   * against Hugging Face on 2026-12-03; the files are pinned by the library's
+   * version tag, so they change only with a library update.
+   */
+  about: {
+    model: "LFM2.5-VL-450M",
+    maker: "Liquid AI",
+    /** The original weights and model card. */
+    modelUrl: "https://huggingface.co/LiquidAI/LFM2.5-VL-450M",
+    /** What the model is built from. */
+    parts:
+      "LFM2.5-350M language model with an 86M SigLIP2 vision encoder; reads images at up to 512 x 512",
+    /** Who converted it for phones, and where the converted files live. */
+    exportedBy: "Software Mansion, for React Native ExecuTorch 0.11",
+    exportUrl: "https://huggingface.co/software-mansion/LFM2.5-ExecuTorch",
+    /** The build the app downloads (`XNNPACK_8DA4W`). */
+    build:
+      "ExecuTorch .pte for the XNNPACK CPU backend, quantized 8da4w: 4-bit weights, 8-bit activations quantized on the fly",
+    license: "LFM Open License v1.0",
+    licenseNote:
+      "Free to use, including commercially, for organizations under US$10 million in annual revenue",
+  },
 } as const;

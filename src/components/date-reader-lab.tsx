@@ -9,7 +9,6 @@ import {
   createLLMChatSession,
   download,
   isRnExecuTorchError,
-  models,
   type LLMChatSession,
   type LLMModel,
 } from "react-native-executorch";
@@ -24,6 +23,8 @@ import { ThemedView } from "./themed-view";
 import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { deviceDateOrder } from "@/lib/expiry-reader/date-order";
+import { modelConfig } from "@/lib/expiry-reader/model-files";
+import { SmartDateModel } from "@/lib/expiry-reader/models";
 import { parseResponse } from "@/lib/expiry-reader/parse-response";
 import { prepareImage } from "@/lib/expiry-reader/prepare-image";
 import { ExpiryPrompt, MaxReplyTokens } from "@/lib/expiry-reader/prompt";
@@ -40,32 +41,24 @@ import { toast } from "@/lib/toast";
 
 /*
  * Phase 0 spike for smart date reading (.claude/PLAN_v1.2.md), kept as the
- * evaluation tool for Phase 6. Unlike `readExpiryDate`, it can switch
- * backends and prompts, and it shows the model's exact reply and timings.
+ * evaluation tool for Phase 6. Besides the app's own reader, it can try other
+ * prompts on the same model, and it shows the model's exact reply and timings.
  * Each reply also goes through the app's real parser, so a run shows the date
  * the app would offer.
  */
 
 /**
- * Model and backend pairs. Android resolves `DEFAULT` to the GPU (Vulkan)
- * build when the phone has one. Each entry is a separate download.
+ * Two ways to read with the same model files (the app's, from
+ * `modelConfig()`), so neither is an extra download.
  */
 const Backends = {
-  auto: {
-    label: "450M, auto (GPU if supported)",
-    config: models.llm.LFM2_5_VL_450M.DEFAULT,
-  },
-  cpu: {
-    label: "450M, CPU",
-    config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
-  },
-  // Reads through `readExpiryDate`, exactly as the app will: Standard on CPU,
-  // the app's prompt, a fresh session per read, timeouts, and the parser. The
-  // lab only downloads the files; the prompt box does not apply.
-  app: {
-    label: "App reader (450M)",
-    config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
-  },
+  // Reads through `readExpiryDate`, exactly as the app does: the app's
+  // prompt, a fresh session per read, timeouts, and the parser. The prompt
+  // box does not apply.
+  app: { label: "App reader (what ships)" },
+  // The lab's own session: sends the prompt box's text, streams the reply,
+  // and splits the time into prepare, prefill, and decode. For trying prompts.
+  custom: { label: "Custom prompt" },
 } as const;
 type Backend = keyof typeof Backends;
 
@@ -162,6 +155,7 @@ export function DateReaderLab() {
       title="Date reader"
       description="Photograph a printed expiry date and see the model's raw reply, the date the app would offer, and timings. For an evaluation, pick App reader and fill in the item and its correct date (or leave the date for the answer key). Everything runs on the phone."
     >
+      <ModelInfo />
       <ModelStorageLab />
       <PermissionGate
         permission={permission}
@@ -174,12 +168,53 @@ export function DateReaderLab() {
   );
 }
 
+/**
+ * Exactly what the app hooks up: the model, who made and converted it, the
+ * build, the license, and the files it downloads (from the same config the
+ * app reads with).
+ */
+function ModelInfo() {
+  const { about } = SmartDateModel;
+  const { modelPath, tokenizerPath, tokenizerConfigPath } = modelConfig();
+  const lines: [string, string][] = [
+    ["Model", `${about.model} by ${about.maker}`],
+    ["Made of", about.parts],
+    ["Converted by", about.exportedBy],
+    ["Build", about.build],
+    [
+      "Settings",
+      `Greedy (temperature 0), at most ${MaxReplyTokens} reply tokens, a fresh session per read`,
+    ],
+    ["License", `${about.license}. ${about.licenseNote}.`],
+  ];
+  return (
+    <LabSection title="Model in use">
+      {lines.map(([label, value]) => (
+        <ThemedText key={label} type="small" selectable>
+          <ThemedText type="smallBold">{`${label}: `}</ThemedText>
+          {value}
+        </ThemedText>
+      ))}
+      <ThemedText type="small" themeColor="textSecondary" selectable>
+        {[
+          `Model card: ${about.modelUrl}`,
+          `Converted files: ${about.exportUrl}`,
+          "Files the app downloads:",
+          modelPath,
+          tokenizerPath,
+          tokenizerConfigPath,
+        ].join("\n")}
+      </ThemedText>
+    </LabSection>
+  );
+}
+
 function DateReaderSurface() {
   const theme = useTheme();
   const isFocused = useIsFocused();
   const cameraRef = useRef<CameraView>(null);
 
-  const [backend, setBackend] = useState<Backend>("auto");
+  const [backend, setBackend] = useState<Backend>("app");
   const [model, setModel] = useState<ModelState>({ phase: "unloaded" });
   const [prompt, setPrompt] = useState(DraftPrompt);
   // Phase 6 scoring: what is being photographed, and the date printed on it
@@ -225,7 +260,7 @@ function DateReaderSurface() {
     setModel({ phase: "downloading", progress: 0 });
     try {
       // A cache hit resolves almost at once; otherwise this is the download.
-      const files = await download(Backends[backend].config, {
+      const files = await download(modelConfig(), {
         signal: controller.signal,
         onProgress: (progress) => setModel({ phase: "downloading", progress }),
       });
@@ -498,7 +533,7 @@ function DateReaderSurface() {
               emphasis={backend === key ? "strong" : "normal"}
               disabled={!!busy}
               onPress={() => {
-                // Each backend is a different model file.
+                // Each backend loads the model its own way.
                 unload();
                 setBackend(key);
               }}
