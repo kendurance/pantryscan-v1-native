@@ -187,6 +187,14 @@ Branch: `feat/smart-date-models`
 
 Acceptance: tests for the switch transaction (old model kept when the new download fails or is rolled back; old model deleted only on commit; recovery after a mid-switch kill), preference parsing with the new fields (valid, missing, invalid), and health record parsing. Manual: download, switch, delete all on the Pixel, checking storage in Android Settings each time.
 
+As built (2026-12-03):
+- `health.ts`: the health record, key `smart-date-health`; it also stores `pendingSwitch`, so a switch survives a kill. `readExpiryDate` records `lastLoadMs` and `lastReadMs` after each successful read.
+- `model-files.ts` (plus a web stub) holds all file and network operations: bytes on disk (including `.partial` files), deleting one model (keeping any file the other model also uses) or the whole folder, the folder total, free space (`df`, the external volume on Android), the HEAD size lookup, and the download.
+- `model-store.ts` holds the statuses (`checking` is added until the disk has been read) and the transaction. Free space must cover the remaining bytes plus 300 MB headroom; if the server does not report a size, the registry's `approxBytes` is used. A failed or cancelled switch download rolls back by itself. `beginSwitch` first settles a leftover switch for a different target the same way launch recovery does, so it never deletes the model in use. `commitSwitch` refuses until `to` is fully downloaded, and it resets `consecutiveUnfinished` (D6).
+- `recoverSwitch()` runs from `initOnDeviceAi()` at launch (native only).
+- `src/hooks/use-smart-date-models.ts` wraps it all, and it re-reads the disk when a screen using it mounts.
+- The backup plugin is `plugins/with-model-backup-exclusion.js`. It needs a native rebuild before the Pixel check.
+
 ---
 
 ## Phase 3: Capture flow

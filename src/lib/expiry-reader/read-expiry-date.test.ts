@@ -6,6 +6,7 @@ import {
   type LLMChatTurnResult,
 } from "react-native-executorch";
 
+import { getHealth } from "./health";
 import { isModelDownloaded } from "./model-files";
 import { prepareImage } from "./prepare-image";
 import { isReadingExpiryDate, readExpiryDate } from "./read-expiry-date";
@@ -268,6 +269,23 @@ describe("readExpiryDate", () => {
 
     controller.abort();
     await first;
+  });
+
+  it("records how long loading and reading took", async () => {
+    let now = 1_000;
+    jest.spyOn(Date, "now").mockImplementation(() => now);
+    jest.mocked(createLLMChatSession).mockImplementation(async () => {
+      now += 1_500;
+      return fakeSession(async () => {
+        now += 3_200;
+        return turnWith("NONE");
+      });
+    });
+
+    await readExpiryDate("file:///photo.jpg", options);
+
+    expect(getHealth()).toMatchObject({ lastLoadMs: 1_500, lastReadMs: 3_200 });
+    jest.mocked(Date.now).mockRestore();
   });
 
   it("asks for the reply with no example dates and a token cap", async () => {

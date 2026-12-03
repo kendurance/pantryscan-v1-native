@@ -15,3 +15,32 @@ export async function isModelDownloaded(
 ): Promise<boolean> {
   return false;
 }
+
+export async function modelBytesOnDisk(_id: SmartDateModelId): Promise<number> {
+  return 0;
+}
+
+export async function deleteModelFiles(_id: SmartDateModelId): Promise<void> {}
+
+export async function deleteAllModelFiles(): Promise<void> {}
+
+export async function totalModelBytes(): Promise<number> {
+  return 0;
+}
+
+export async function freeBytes(): Promise<number | null> {
+  return null;
+}
+
+export async function getDownloadSize(
+  _id: SmartDateModelId,
+): Promise<number | null> {
+  return null;
+}
+
+export async function downloadModelFiles(
+  _id: SmartDateModelId,
+  _options: { onProgress?: (progress: number) => void; signal?: AbortSignal },
+): Promise<void> {
+  throw new Error("On-device models are not available on the web.");
+}

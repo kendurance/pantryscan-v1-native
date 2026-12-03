@@ -107,10 +107,48 @@ describe("parsePreferences", () => {
       scanSound: false,
       scanHaptics: false,
       undoRemove: false,
+      smartDateReading: false,
+      smartDateModel: "enhanced" as const,
     };
     expect(parsePreferences(serializePreferences(preferences))).toEqual(
       preferences,
     );
+  });
+
+  describe("smart date reading", () => {
+    it("is on, with the Standard model, by default (D1, D2)", () => {
+      expect(DefaultPreferences.smartDateReading).toBe(true);
+      expect(DefaultPreferences.smartDateModel).toBe("standard");
+    });
+
+    it("reads valid stored values", () => {
+      expect(
+        parsePreferences(
+          stored({ smartDateReading: false, smartDateModel: "enhanced" }),
+        ),
+      ).toEqual({
+        ...DefaultPreferences,
+        smartDateReading: false,
+        smartDateModel: "enhanced",
+      });
+    });
+
+    it("defaults both for a value saved before they existed (v1.1)", () => {
+      const parsed = parsePreferences(stored({ theme: "dark" }));
+      expect(parsed.smartDateReading).toBe(true);
+      expect(parsed.smartDateModel).toBe("standard");
+    });
+
+    it.each([
+      [{ smartDateReading: "yes" }],
+      [{ smartDateReading: 1 }],
+      [{ smartDateModel: "huge" }],
+      [{ smartDateModel: null }],
+    ])("rejects an invalid value %p", (value) => {
+      const parsed = parsePreferences(stored(value));
+      expect(parsed.smartDateReading).toBe(true);
+      expect(parsed.smartDateModel).toBe("standard");
+    });
   });
 
   it("reads the newer fields: sort, scan feedback, and undo", () => {
@@ -171,7 +209,9 @@ describe("preferences store", () => {
     setPreference("reminderLeadDays", 5);
 
     expect(getPreferences().reminderLeadDays).toBe(5);
-    expect(parsePreferences(storage.getItem("preferences")).reminderLeadDays).toBe(5);
+    expect(
+      parsePreferences(storage.getItem("preferences")).reminderLeadDays,
+    ).toBe(5);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 

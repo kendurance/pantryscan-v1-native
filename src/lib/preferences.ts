@@ -6,6 +6,7 @@ import {
   type PantrySortDirection,
   type PantrySortField,
 } from "@/db/pantry";
+import type { SmartDateModelId } from "@/lib/expiry-reader/types";
 import { preferencesStorage } from "@/lib/preferences-storage";
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -26,6 +27,13 @@ export type Preferences = {
   scanHaptics: boolean;
   /** After confirming a removal, offer a few seconds to undo it. */
   undoRemove: boolean;
+  /**
+   * Offer "Scan date" beside the expiry field (D2). On by default; nothing
+   * downloads until the user agrees to the download prompt.
+   */
+  smartDateReading: boolean;
+  /** Which model reads dates (D1). Changed only by a committed switch (D3). */
+  smartDateModel: SmartDateModelId;
 };
 
 /** The lead times offered in Settings. */
@@ -40,6 +48,8 @@ export const DefaultPreferences: Preferences = {
   scanSound: true,
   scanHaptics: true,
   undoRemove: true,
+  smartDateReading: true,
+  smartDateModel: "standard",
 };
 
 const StorageKey = "preferences";
@@ -51,16 +61,30 @@ const StorageKey = "preferences";
  */
 const StorageVersion = 1;
 
-const ThemePreferences: readonly ThemePreference[] = ["system", "light", "dark"];
-const SortFields: readonly PantrySortField[] = ["expiry", "name", "brand", "added"];
+const ThemePreferences: readonly ThemePreference[] = [
+  "system",
+  "light",
+  "dark",
+];
+const SortFields: readonly PantrySortField[] = [
+  "expiry",
+  "name",
+  "brand",
+  "added",
+];
 const SortDirections: readonly PantrySortDirection[] = ["asc", "desc"];
+const SmartDateModelIds: readonly SmartDateModelId[] = ["standard", "enhanced"];
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
 function isIntegerInRange(value: unknown, min: number, max: number) {
-  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= min &&
+    (value as number) <= max
+  );
 }
 
 /**
@@ -93,6 +117,8 @@ export function parsePreferences(raw: string | null): Preferences {
     scanSound,
     scanHaptics,
     undoRemove,
+    smartDateReading,
+    smartDateModel,
   } = stored;
 
   return {
@@ -108,7 +134,10 @@ export function parsePreferences(raw: string | null): Preferences {
       isObject(reminderTime) &&
       isIntegerInRange(reminderTime.hour, 0, 23) &&
       isIntegerInRange(reminderTime.minute, 0, 59)
-        ? { hour: reminderTime.hour as number, minute: reminderTime.minute as number }
+        ? {
+            hour: reminderTime.hour as number,
+            minute: reminderTime.minute as number,
+          }
         : DefaultPreferences.reminderTime,
     pantrySort:
       isObject(pantrySort) &&
@@ -122,6 +151,15 @@ export function parsePreferences(raw: string | null): Preferences {
     scanSound: booleanOr(scanSound, DefaultPreferences.scanSound),
     scanHaptics: booleanOr(scanHaptics, DefaultPreferences.scanHaptics),
     undoRemove: booleanOr(undoRemove, DefaultPreferences.undoRemove),
+    smartDateReading: booleanOr(
+      smartDateReading,
+      DefaultPreferences.smartDateReading,
+    ),
+    smartDateModel: SmartDateModelIds.includes(
+      smartDateModel as SmartDateModelId,
+    )
+      ? (smartDateModel as SmartDateModelId)
+      : DefaultPreferences.smartDateModel,
   };
 }
 
