@@ -220,14 +220,12 @@ describe("SmartDateSettings", () => {
     });
 
     it("waits for the user when the test is slow", async () => {
-      jest
-        .mocked(runModelTest)
-        .mockResolvedValue({
-          ms: 14_000,
-          readMs: 12_000,
-          ok: true,
-          slow: true,
-        });
+      jest.mocked(runModelTest).mockResolvedValue({
+        ms: 14_000,
+        readMs: 12_000,
+        ok: true,
+        slow: true,
+      });
       await render(<SmartDateSettings />);
 
       await fireEvent.press(screen.getByRole("button", { name: "Enhanced" }));
@@ -303,6 +301,60 @@ describe("SmartDateSettings", () => {
         "Reading has been slow on this phone. You may prefer to turn this off.",
       ),
     ).toBeTruthy();
+  });
+
+  describe("downloading the selected model from Settings", () => {
+    beforeEach(() => {
+      modelsAre({});
+      actions.checkSpace.mockResolvedValue({
+        ok: true,
+        neededBytes: 1,
+        freeBytes: null,
+      });
+      actions.download.mockResolvedValue({ kind: "done" });
+    });
+
+    it("offers it only when the selected model is missing", async () => {
+      await render(<SmartDateSettings />);
+      expect(screen.getByText("Download Standard")).toBeTruthy();
+
+      modelsAre({ standard: { kind: "ready", bytes: 612 * MB } });
+      await render(<SmartDateSettings />);
+      expect(screen.queryByText("Download Standard")).toBeNull();
+    });
+
+    it("asks with the size, then downloads", async () => {
+      jest.mocked(confirm).mockResolvedValue(true);
+      await render(<SmartDateSettings />);
+
+      await fireEvent.press(screen.getByText("Download Standard"));
+
+      await waitFor(() =>
+        expect(actions.download).toHaveBeenCalledWith("standard"),
+      );
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Download Standard?" }),
+      );
+    });
+
+    it("downloads nothing when declined", async () => {
+      jest.mocked(confirm).mockResolvedValue(false);
+      await render(<SmartDateSettings />);
+
+      await fireEvent.press(screen.getByText("Download Standard"));
+
+      await waitFor(() => expect(confirm).toHaveBeenCalled());
+      expect(actions.download).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not download again when the selected model is tapped", async () => {
+    await render(<SmartDateSettings />);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Standard" }));
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(actions.beginSwitch).not.toHaveBeenCalled();
   });
 
   it("deletes all models after confirming", async () => {

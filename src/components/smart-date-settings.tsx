@@ -156,6 +156,33 @@ function SupportedSettings({ support }: { support: SmartDateSupport }) {
     }
   };
 
+  // The selected model is not on disk (deleted, or never downloaded): get
+  // it here instead of waiting for the first scan. Asks first (D2).
+  const downloadCurrent = async () => {
+    const size = await models.getDownloadSize(current);
+    const agreed = await confirm({
+      title: `Download ${SmartDateModels[current].name}?`,
+      message:
+        `This downloads ${size === null ? SmartDateModels[current].sizeLabel : formatBytes(size)}` +
+        (network.type === "cellular" ? " over mobile data" : "") +
+        ". It runs entirely on your phone.",
+      confirmLabel: "Download",
+    });
+    if (!agreed) return;
+    const space = await models.checkSpace(current);
+    if (!space.ok) {
+      toast.error(
+        "Not enough space",
+        `It needs ${formatBytes(space.neededBytes)} free.`,
+      );
+      return;
+    }
+    const outcome = await models.download(current);
+    if (outcome.kind === "failed") {
+      toast.error("Download failed", "Check your connection and try again.");
+    }
+  };
+
   const deleteAll = async () => {
     const agreed = await confirm({
       title: "Delete all models?",
@@ -201,6 +228,15 @@ function SupportedSettings({ support }: { support: SmartDateSupport }) {
                     : "needs more memory than this phone has")}
               </ThemedText>
             ))}
+            {currentStatus.kind === "not-downloaded" && !pending && (
+              <Button
+                variant="primary"
+                label={`Download ${SmartDateModels[current].name}`}
+                disabled={!!step || !!downloadingId}
+                onPress={() => void downloadCurrent()}
+                style={styles.startAligned}
+              />
+            )}
             {downloadingId && (
               <Button
                 label="Cancel download"
