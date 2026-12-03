@@ -1,8 +1,7 @@
 import * as Device from "expo-device";
 import { Platform } from "react-native";
 
-import { SmartDateModels } from "./models";
-import type { SmartDateModelId } from "./types";
+import { SmartDateModel } from "./models";
 
 export type DeviceInfo = {
   os: typeof Platform.OS;
@@ -21,8 +20,6 @@ export type UnsupportedReason = "platform" | "os-version" | "cpu" | "memory";
 export type SmartDateSupport = {
   supported: boolean;
   reason?: UnsupportedReason;
-  /** The models this phone has enough memory for, smallest first. */
-  allowedModels: SmartDateModelId[];
 };
 
 /** Android 13 (API 33) and iOS 17, per the plan's capability rules. */
@@ -30,8 +27,7 @@ const MinAndroidApiLevel = 33;
 const MinIosMajor = 17;
 
 /**
- * Whether smart date reading can be offered on this phone, and with which
- * models. A pure function of `device` so it can be tested without a phone;
+ * Whether smart date reading can be offered on this phone. A pure function of `device` so it can be tested without a phone;
  * at runtime the caller passes nothing and gets the current device.
  *
  * Passing this check does not guarantee a read succeeds: free memory at the
@@ -43,7 +39,6 @@ export function getSmartDateSupport(
   const unsupported = (reason: UnsupportedReason): SmartDateSupport => ({
     supported: false,
     reason,
-    allowedModels: [],
   });
 
   if (device.os !== "android" && device.os !== "ios") {
@@ -64,14 +59,11 @@ export function getSmartDateSupport(
     if (!(major >= MinIosMajor)) return unsupported("os-version");
   }
 
-  const memory = device.totalMemory ?? 0;
-  const allowedModels = Object.values(SmartDateModels)
-    .filter((model) => memory >= model.minMemoryBytes)
-    .sort((a, b) => a.minMemoryBytes - b.minMemoryBytes)
-    .map((model) => model.id);
-  if (allowedModels.length === 0) return unsupported("memory");
+  if ((device.totalMemory ?? 0) < SmartDateModel.minMemoryBytes) {
+    return unsupported("memory");
+  }
 
-  return { supported: true, allowedModels };
+  return { supported: true };
 }
 
 function currentDevice(): DeviceInfo {

@@ -1,11 +1,6 @@
 import { preferencesStorage } from "@/lib/preferences-storage";
-import {
-  getPreferences,
-  resetPreferencesForTests,
-  setPreference,
-} from "@/lib/preferences";
+import { getPreferences, resetPreferencesForTests } from "@/lib/preferences";
 
-import { getHealth, resetHealthForTests, updateHealth } from "./health";
 import {
   deleteAllModelFiles,
   deleteModelFiles,
@@ -17,21 +12,17 @@ import {
   totalModelBytes,
 } from "./model-files";
 import {
-  beginSwitch,
   cancelDownload,
   checkSpace,
-  commitSwitch,
   deleteAll,
+  deleteModel,
   downloadModel,
   getModelState,
   HeadroomBytes,
-  recoverSwitch,
   refreshModels,
   resetModelStoreForTests,
-  rollbackSwitch,
   subscribeToModels,
 } from "./model-store";
-import type { SmartDateModelId } from "./types";
 
 jest.mock("./model-files", () => ({
   isModelDownloaded: jest.fn(),
@@ -47,8 +38,8 @@ jest.mock("./model-files", () => ({
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
-/** A fake disk: which models are fully downloaded, and their sizes. */
-let onDisk: Map<SmartDateModelId, number>;
+/** A fake disk: the model's size when fully downloaded, else null. */
+let onDisk: number | null;
 
 type DownloadControl = {
   progress: (fraction: number) => void;
@@ -61,11 +52,11 @@ function controlledDownload(): DownloadControl {
   const control = {} as DownloadControl;
   jest
     .mocked(downloadModelFiles)
-    .mockImplementationOnce((id, { onProgress, signal }) => {
+    .mockImplementationOnce(({ onProgress, signal }) => {
       control.progress = (fraction) => onProgress?.(fraction);
       return new Promise<void>((resolve, reject) => {
         control.finish = () => {
-          onDisk.set(id, id === "enhanced" ? 2.4 * GB : 600 * MB);
+          onDisk = 600 * MB;
           resolve();
         };
         control.fail = (message) => reject(new Error(message));
@@ -77,55 +68,46 @@ function controlledDownload(): DownloadControl {
   return control;
 }
 
-/** Lets pending promise callbacks run. */
-const flush = () =>
-  new Promise<void>((resolve) => setImmediate(() => resolve()));
-
 beforeEach(() => {
   jest.clearAllMocks();
   (preferencesStorage as unknown as { clear: () => void }).clear();
   resetPreferencesForTests();
-  resetHealthForTests();
   resetModelStoreForTests();
 
-  onDisk = new Map([["standard", 600 * MB]]);
-  jest
-    .mocked(isModelDownloaded)
-    .mockImplementation(async (id) => onDisk.has(id));
-  jest
-    .mocked(modelBytesOnDisk)
-    .mockImplementation(async (id) => onDisk.get(id) ?? 0);
-  jest.mocked(deleteModelFiles).mockImplementation(async (id) => {
-    onDisk.delete(id);
+  onDisk = null;
+  jest.mocked(isModelDownloaded).mockImplementation(async () => !!onDisk);
+  jest.mocked(modelBytesOnDisk).mockImplementation(async () => onDisk ?? 0);
+  jest.mocked(deleteModelFiles).mockImplementation(async () => {
+    onDisk = null;
   });
   jest.mocked(deleteAllModelFiles).mockImplementation(async () => {
-    onDisk.clear();
+    onDisk = null;
   });
-  jest
-    .mocked(totalModelBytes)
-    .mockImplementation(async () =>
-      [...onDisk.values()].reduce((sum, bytes) => sum + bytes, 0),
-    );
+  jest.mocked(totalModelBytes).mockImplementation(async () => onDisk ?? 0);
   jest.mocked(freeBytes).mockResolvedValue(20 * GB);
-  jest.mocked(getDownloadSize).mockResolvedValue(2.4 * GB);
-  jest.mocked(downloadModelFiles).mockImplementation(async (id) => {
-    onDisk.set(id, 2.4 * GB);
+  jest.mocked(getDownloadSize).mockResolvedValue(600 * MB);
+  jest.mocked(downloadModelFiles).mockImplementation(async () => {
+    onDisk = 600 * MB;
   });
 });
 
 describe("status", () => {
   it("is checking until the disk has been read", async () => {
-    expect(getModelState().statuses.standard).toEqual({ kind: "checking" });
+    onDisk = 600 * MB;
+    expect(getModelState().status).toEqual({ kind: "checking" });
 
     await refreshModels();
 
-    expect(getModelState()).toMatchObject({
-      statuses: {
-        standard: { kind: "ready", bytes: 600 * MB },
-        enhanced: { kind: "not-downloaded" },
-      },
+    expect(getModelState()).toEqual({
+      status: { kind: "ready", bytes: 600 * MB },
       totalBytesOnDisk: 600 * MB,
     });
+  });
+
+  it("is not downloaded when the files are missing", async () => {
+    await refreshModels();
+
+    expect(getModelState().status).toEqual({ kind: "not-downloaded" });
   });
 
   it("shows download progress in whole percents, then ready", async () => {
@@ -133,11 +115,11 @@ describe("status", () => {
     subscribeToModels(listener);
     const download = controlledDownload();
 
-    const done = downloadModel("enhanced");
+    const done = downloadModel();
     download.progress(0.421);
     download.progress(0.4215);
 
-    expect(getModelState().statuses.enhanced).toEqual({
+    expect(getModelState().status).toEqual({
       kind: "downloading",
       progress: 0.42,
     });
@@ -146,16 +128,28 @@ describe("status", () => {
 
     download.finish();
     await expect(done).resolves.toEqual({ kind: "done" });
-    expect(getModelState().statuses.enhanced).toEqual({
-      kind: "ready",
-      bytes: 2.4 * GB,
-    });
+    expect(getModelState().status).toEqual({ kind: "ready", bytes: 600 * MB });
   });
 
-  it("joins a download already running for the same model", async () => {
+  it("keeps the progress when the disk is re-read mid-download", async () => {
     const download = controlledDownload();
-    const first = downloadModel("enhanced");
-    const second = downloadModel("enhanced");
+    const done = downloadModel();
+    download.progress(0.5);
+
+    await refreshModels();
+
+    expect(getModelState().status).toEqual({
+      kind: "downloading",
+      progress: 0.5,
+    });
+    download.finish();
+    await done;
+  });
+
+  it("joins a download already running", async () => {
+    const download = controlledDownload();
+    const first = downloadModel();
+    const second = downloadModel();
 
     expect(second).toBe(first);
     download.finish();
@@ -165,20 +159,18 @@ describe("status", () => {
 
   it("reports a cancelled download, keeping its bytes for a resume", async () => {
     controlledDownload();
-    const done = downloadModel("enhanced");
+    const done = downloadModel();
 
-    await cancelDownload("enhanced");
+    await cancelDownload();
 
     await expect(done).resolves.toEqual({ kind: "cancelled" });
     expect(deleteModelFiles).not.toHaveBeenCalled();
-    expect(getModelState().statuses.enhanced).toEqual({
-      kind: "not-downloaded",
-    });
+    expect(getModelState().status).toEqual({ kind: "not-downloaded" });
   });
 
   it("reports a failed download with its message", async () => {
     const download = controlledDownload();
-    const done = downloadModel("enhanced");
+    const done = downloadModel();
 
     download.fail("Network request failed");
 
@@ -191,230 +183,63 @@ describe("status", () => {
 
 describe("checkSpace", () => {
   it("needs the download plus headroom", async () => {
-    jest.mocked(freeBytes).mockResolvedValue(2 * GB);
+    jest.mocked(freeBytes).mockResolvedValue(800 * MB);
 
-    await expect(checkSpace("enhanced")).resolves.toEqual({
+    await expect(checkSpace()).resolves.toEqual({
       ok: false,
-      neededBytes: 2.4 * GB + HeadroomBytes,
-      freeBytes: 2 * GB,
+      neededBytes: 600 * MB + HeadroomBytes,
+      freeBytes: 800 * MB,
     });
   });
 
   it("does not count bytes a resumed download already has", async () => {
-    jest.mocked(modelBytesOnDisk).mockResolvedValue(2 * GB);
-    jest.mocked(freeBytes).mockResolvedValue(1 * GB);
+    jest.mocked(modelBytesOnDisk).mockResolvedValue(500 * MB);
+    jest.mocked(freeBytes).mockResolvedValue(500 * MB);
 
-    const space = await checkSpace("enhanced");
+    const space = await checkSpace();
 
-    expect(space.neededBytes).toBeCloseTo(0.4 * GB + HeadroomBytes, 0);
+    expect(space.neededBytes).toBe(100 * MB + HeadroomBytes);
     expect(space.ok).toBe(true);
   });
 
   it("falls back to the rough size when the server does not say", async () => {
     jest.mocked(getDownloadSize).mockResolvedValue(null);
 
-    const space = await checkSpace("enhanced");
+    const space = await checkSpace();
 
-    expect(space.neededBytes).toBe(2.5 * GB + HeadroomBytes);
+    expect(space.neededBytes).toBe(650 * MB + HeadroomBytes);
   });
 
   it("passes when the system does not report free space", async () => {
     jest.mocked(freeBytes).mockResolvedValue(null);
 
-    await expect(checkSpace("enhanced")).resolves.toMatchObject({ ok: true });
+    await expect(checkSpace()).resolves.toMatchObject({ ok: true });
   });
 });
 
-describe("switching models (D3)", () => {
-  it("downloads the new model next to the old one, changing nothing else", async () => {
-    await expect(beginSwitch("enhanced")).resolves.toEqual({
-      kind: "downloaded",
-    });
-
-    expect(onDisk.has("standard")).toBe(true);
-    expect(onDisk.has("enhanced")).toBe(true);
-    expect(getPreferences().smartDateModel).toBe("standard");
-    expect(getHealth().pendingSwitch).toEqual({
-      from: "standard",
-      to: "enhanced",
-    });
-    expect(getModelState().pendingSwitch).toEqual({
-      from: "standard",
-      to: "enhanced",
-    });
-  });
-
-  it("deletes the old model only on commit, after moving the preference", async () => {
-    updateHealth({ consecutiveUnfinished: 1 });
-    await beginSwitch("enhanced");
-    jest.mocked(deleteModelFiles).mockImplementation(async (id) => {
-      // The preference has already moved when the old model goes.
-      expect(getPreferences().smartDateModel).toBe("enhanced");
-      onDisk.delete(id);
-    });
-
-    await expect(commitSwitch()).resolves.toBe(true);
-
-    expect(getPreferences().smartDateModel).toBe("enhanced");
-    expect(onDisk.has("standard")).toBe(false);
-    expect(onDisk.has("enhanced")).toBe(true);
-    expect(getHealth()).toMatchObject({
-      pendingSwitch: null,
-      consecutiveUnfinished: 0,
-    });
-  });
-
-  it("keeps the old model and preference on rollback", async () => {
-    await beginSwitch("enhanced");
-
-    await rollbackSwitch();
-
-    expect(getPreferences().smartDateModel).toBe("standard");
-    expect(onDisk.has("standard")).toBe(true);
-    expect(onDisk.has("enhanced")).toBe(false);
-    expect(getHealth().pendingSwitch).toBeNull();
-  });
-
-  it("keeps the old model when the new download fails", async () => {
-    const download = controlledDownload();
-    const switching = beginSwitch("enhanced");
-    await flush();
-
-    download.fail("Network request failed");
-
-    await expect(switching).resolves.toEqual({
-      kind: "failed",
-      message: "Network request failed",
-    });
-    expect(getPreferences().smartDateModel).toBe("standard");
-    expect(onDisk.has("standard")).toBe(true);
-    expect(deleteModelFiles).toHaveBeenCalledWith("enhanced");
-    expect(deleteModelFiles).not.toHaveBeenCalledWith("standard");
-    expect(getHealth().pendingSwitch).toBeNull();
-  });
-
-  it("keeps the old model when the new download is cancelled", async () => {
+describe("deleting", () => {
+  it("deletes the model, stopping its download first", async () => {
     controlledDownload();
-    const switching = beginSwitch("enhanced");
-    await flush();
+    const done = downloadModel();
 
-    await cancelDownload();
+    await deleteModel();
 
-    await expect(switching).resolves.toEqual({ kind: "cancelled" });
-    expect(onDisk.has("standard")).toBe(true);
-    expect(getHealth().pendingSwitch).toBeNull();
+    await expect(done).resolves.toEqual({ kind: "cancelled" });
+    expect(deleteModelFiles).toHaveBeenCalled();
+    expect(getModelState().status).toEqual({ kind: "not-downloaded" });
   });
 
-  it("does not start without room for the new model", async () => {
-    jest.mocked(freeBytes).mockResolvedValue(1 * GB);
-
-    await expect(beginSwitch("enhanced")).resolves.toMatchObject({
-      kind: "no-space",
-      freeBytes: 1 * GB,
-    });
-    expect(downloadModelFiles).not.toHaveBeenCalled();
-    expect(getHealth().pendingSwitch).toBeNull();
-  });
-
-  it("does nothing for the model already in use", async () => {
-    await expect(beginSwitch("standard")).resolves.toEqual({
-      kind: "same-model",
-    });
-    expect(downloadModelFiles).not.toHaveBeenCalled();
-  });
-
-  it("will not commit before the new model is fully downloaded", async () => {
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-
-    await expect(commitSwitch()).resolves.toBe(false);
-
-    expect(getPreferences().smartDateModel).toBe("standard");
-    expect(onDisk.has("standard")).toBe(true);
-  });
-
-  it("settles a leftover switch first, never deleting the model in use", async () => {
-    // Killed after the preference moved to Enhanced, before Standard was
-    // deleted; now the user switches back to Standard.
-    onDisk.set("enhanced", 2.4 * GB);
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-    setPreference("smartDateModel", "enhanced");
-
-    await expect(beginSwitch("standard")).resolves.toEqual({
-      kind: "downloaded",
-    });
-
-    expect(deleteModelFiles).not.toHaveBeenCalledWith("enhanced");
-    expect(onDisk.has("enhanced")).toBe(true);
-    expect(getHealth().pendingSwitch).toEqual({
-      from: "enhanced",
-      to: "standard",
-    });
-  });
-
-  it("resumes the same switch without rolling it back", async () => {
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-
-    await expect(beginSwitch("enhanced")).resolves.toEqual({
-      kind: "downloaded",
-    });
-    expect(deleteModelFiles).not.toHaveBeenCalled();
-  });
-});
-
-describe("recovery after a mid-switch kill", () => {
-  it("rolls back when the app died before the commit", async () => {
-    onDisk.set("enhanced", 1 * GB);
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-
-    await expect(recoverSwitch()).resolves.toBe("rolled-back");
-
-    expect(getPreferences().smartDateModel).toBe("standard");
-    expect(onDisk.has("standard")).toBe(true);
-    expect(onDisk.has("enhanced")).toBe(false);
-    expect(getHealth().pendingSwitch).toBeNull();
-  });
-
-  it("finishes the commit when the preference had already moved", async () => {
-    onDisk.set("enhanced", 2.4 * GB);
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-    setPreference("smartDateModel", "enhanced");
-
-    await expect(recoverSwitch()).resolves.toBe("committed");
-
-    expect(onDisk.has("standard")).toBe(false);
-    expect(onDisk.has("enhanced")).toBe(true);
-    expect(getHealth().pendingSwitch).toBeNull();
-  });
-
-  it("does nothing when no switch was in progress", async () => {
-    await expect(recoverSwitch()).resolves.toBe("none");
-    expect(deleteModelFiles).not.toHaveBeenCalled();
-  });
-});
-
-describe("deleteAll", () => {
-  it("stops downloads, deletes every model, and drops a pending switch", async () => {
-    controlledDownload();
-    const switching = beginSwitch("enhanced");
-    await flush();
+  it("deletes all models and keeps the feature on", async () => {
+    onDisk = 600 * MB;
+    await refreshModels();
 
     await deleteAll();
 
-    await expect(switching).resolves.toEqual({ kind: "cancelled" });
-    expect(onDisk.size).toBe(0);
-    expect(getHealth().pendingSwitch).toBeNull();
-    expect(getModelState()).toMatchObject({
-      statuses: {
-        standard: { kind: "not-downloaded" },
-        enhanced: { kind: "not-downloaded" },
-      },
+    expect(deleteAllModelFiles).toHaveBeenCalled();
+    expect(getModelState()).toEqual({
+      status: { kind: "not-downloaded" },
       totalBytesOnDisk: 0,
-      pendingSwitch: null,
     });
-    // The feature stays on and keeps its model choice.
-    expect(getPreferences()).toMatchObject({
-      smartDateReading: true,
-      smartDateModel: "standard",
-    });
+    expect(getPreferences().smartDateReading).toBe(true);
   });
 });

@@ -1,6 +1,3 @@
-/** The two model tiers offered for smart date reading (D1). */
-export type SmartDateModelId = "standard" | "enhanced";
-
 /**
  * Whether numeric dates like 05/12/27 are read month first (US) or day first
  * (most other regions). Comes from the device locale (D10).

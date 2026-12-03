@@ -50,9 +50,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (preferencesStorage as unknown as { clear: () => void }).clear();
   resetPreferencesForTests();
-  jest
-    .mocked(getSmartDateSupport)
-    .mockReturnValue({ supported: true, allowedModels: ["standard"] });
+  jest.mocked(getSmartDateSupport).mockReturnValue({ supported: true });
 });
 
 describe("ExpiryDateField scanning", () => {
@@ -77,11 +75,7 @@ describe("ExpiryDateField scanning", () => {
   it("looks as it did before on an unsupported phone", async () => {
     jest
       .mocked(getSmartDateSupport)
-      .mockReturnValue({
-        supported: false,
-        reason: "memory",
-        allowedModels: [],
-      });
+      .mockReturnValue({ supported: false, reason: "memory" });
     await renderField();
 
     expect(screen.queryByLabelText("Scan date")).toBeNull();

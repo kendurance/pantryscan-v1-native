@@ -22,7 +22,7 @@ jest.mock("expo-file-system", () => ({ File: jest.fn() }));
 
 const deleteFile = jest.fn();
 const today = new Date(2026, 11, 3);
-const options = { modelId: "standard", today, dateOrder: "mdy" } as const;
+const options = { today, dateOrder: "mdy" } as const;
 
 function turnWith(reply: string): LLMChatTurnResult {
   return {
@@ -207,7 +207,7 @@ describe("readExpiryDate", () => {
 
     await readExpiryDate("file:///photo.jpg", options);
 
-    expect(markedDuringRead).toMatchObject({ modelId: "standard" });
+    expect(markedDuringRead).toEqual({ startedAt: expect.any(Number) });
     expect(getHealth().inFlight).toBeNull();
   });
 

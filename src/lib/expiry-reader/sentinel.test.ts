@@ -1,12 +1,7 @@
-import {
-  getPreferences,
-  resetPreferencesForTests,
-  setPreference,
-} from "@/lib/preferences";
+import { getPreferences, resetPreferencesForTests } from "@/lib/preferences";
 import { preferencesStorage } from "@/lib/preferences-storage";
 
 import { getHealth, resetHealthForTests, updateHealth } from "./health";
-import { deleteModelFiles } from "./model-files";
 import {
   checkUnfinishedRead,
   handleAppStateChange,
@@ -16,10 +11,6 @@ import {
   shouldSuggestChange,
   takeNotice,
 } from "./sentinel";
-
-jest.mock("./model-files", () => ({
-  deleteModelFiles: jest.fn(async () => {}),
-}));
 
 /** The app being killed and started again: memory is lost, storage kept. */
 function relaunch() {
@@ -31,7 +22,7 @@ function relaunch() {
 
 /** A read the OS kills: started, never ended. */
 function killedRead() {
-  markReadStarted(getPreferences().smartDateModel);
+  markReadStarted();
   return relaunch();
 }
 
@@ -45,8 +36,8 @@ beforeEach(() => {
 
 describe("crash sentinel (D6)", () => {
   it("marks a read while it runs and clears it after", () => {
-    markReadStarted("standard");
-    expect(getHealth().inFlight).toMatchObject({ modelId: "standard" });
+    markReadStarted();
+    expect(getHealth().inFlight).toEqual({ startedAt: expect.any(Number) });
 
     markReadEnded("completed");
     expect(getHealth().inFlight).toBeNull();
@@ -63,7 +54,7 @@ describe("crash sentinel (D6)", () => {
   });
 
   it("does nothing at launch after a normal read", () => {
-    markReadStarted("standard");
+    markReadStarted();
     markReadEnded("completed");
 
     expect(relaunch()).toBe("none");
@@ -71,7 +62,7 @@ describe("crash sentinel (D6)", () => {
   });
 
   it("does not count a kill while the app was in the background", () => {
-    markReadStarted("standard");
+    markReadStarted();
     handleAppStateChange("background");
 
     expect(relaunch()).toBe("none");
@@ -79,7 +70,7 @@ describe("crash sentinel (D6)", () => {
   });
 
   it("counts again once the app is back in the foreground mid-read", () => {
-    markReadStarted("standard");
+    markReadStarted();
     handleAppStateChange("background");
     handleAppStateChange("active");
 
@@ -88,14 +79,14 @@ describe("crash sentinel (D6)", () => {
 
   it("does not mark a read that starts in the background", () => {
     handleAppStateChange("background");
-    markReadStarted("standard");
+    markReadStarted();
 
     expect(getHealth().inFlight).toBeNull();
   });
 
   it("resets the count after a completed read", () => {
     killedRead();
-    markReadStarted("standard");
+    markReadStarted();
     markReadEnded("completed");
 
     expect(getHealth().consecutiveUnfinished).toBe(0);
@@ -105,13 +96,13 @@ describe("crash sentinel (D6)", () => {
 
   it("keeps the count over a cancelled or failed read", () => {
     killedRead();
-    markReadStarted("standard");
+    markReadStarted();
     markReadEnded("other");
 
     expect(getHealth().consecutiveUnfinished).toBe(1);
   });
 
-  it("turns Standard off at the second kill in a row", () => {
+  it("turns the feature off at the second kill in a row", () => {
     killedRead();
     expect(killedRead()).toBe("turned-off");
 
@@ -121,21 +112,6 @@ describe("crash sentinel (D6)", () => {
       consecutiveUnfinished: 0,
       notice: "turned-off",
     });
-    expect(deleteModelFiles).not.toHaveBeenCalled();
-  });
-
-  it("steps Enhanced down to Standard, deleting Enhanced", () => {
-    setPreference("smartDateModel", "enhanced");
-    killedRead();
-    expect(killedRead()).toBe("stepped-down");
-
-    expect(getPreferences()).toMatchObject({
-      smartDateReading: true,
-      smartDateModel: "standard",
-    });
-    expect(deleteModelFiles).toHaveBeenCalledWith("enhanced");
-    // The count starts over on the new model.
-    expect(getHealth().consecutiveUnfinished).toBe(0);
   });
 
   it("shows the message once", () => {
@@ -151,43 +127,11 @@ describe("crash sentinel (D6)", () => {
     resetHealthForTests();
     expect(takeNotice()).toBeNull();
   });
-
-  it("names the switch in the step-down message", () => {
-    setPreference("smartDateModel", "enhanced");
-    killedRead();
-    killedRead();
-
-    expect(takeNotice()?.title).toBe("Switched to the Standard model");
-  });
-});
-
-describe("a crash while testing a new model (Phase 5)", () => {
-  it("is not counted against the model in use, and is told once", () => {
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-    markReadStarted("enhanced");
-
-    expect(relaunch()).toBe("test-crashed");
-
-    expect(getHealth()).toMatchObject({
-      inFlight: null,
-      consecutiveUnfinished: 0,
-      notice: "test-crashed",
-    });
-    expect(getPreferences().smartDateReading).toBe(true);
-    expect(takeNotice()?.title).toBe("Kept the Standard model");
-    expect(takeNotice()).toBeNull();
-  });
-
-  it("still counts a crash on the model in use during a switch", () => {
-    updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-
-    expect(killedRead()).toBe("counted");
-  });
 });
 
 describe("slow reads", () => {
   function timedOut() {
-    markReadStarted("standard");
+    markReadStarted();
     markReadEnded("timeout");
   }
 
@@ -199,16 +143,13 @@ describe("slow reads", () => {
     timedOut();
     expect(shouldSuggestChange()).toBe(true);
     // Slowness alone changes nothing.
-    expect(getPreferences()).toMatchObject({
-      smartDateReading: true,
-      smartDateModel: "standard",
-    });
+    expect(getPreferences().smartDateReading).toBe(true);
   });
 
   it("starts over after a read that finishes in time", () => {
     timedOut();
     timedOut();
-    markReadStarted("standard");
+    markReadStarted();
     markReadEnded("completed");
     timedOut();
 

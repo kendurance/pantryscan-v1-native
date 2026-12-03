@@ -35,13 +35,13 @@ import {
 } from "@/lib/expiry-reader/scan-frame";
 import { readExpiryDate } from "@/lib/expiry-reader/read-expiry-date";
 import { getHealth } from "@/lib/expiry-reader/health";
-import type { ParsedDate, SmartDateModelId } from "@/lib/expiry-reader/types";
+import type { ParsedDate } from "@/lib/expiry-reader/types";
 import { toast } from "@/lib/toast";
 
 /*
  * Phase 0 spike for smart date reading (.claude/PLAN_v1.2.md), kept as the
- * evaluation tool for Phase 6. Unlike `readExpiryDate`, it can switch models,
- * backends, and prompts, and it shows the model's exact reply and timings.
+ * evaluation tool for Phase 6. Unlike `readExpiryDate`, it can switch
+ * backends and prompts, and it shows the model's exact reply and timings.
  * Each reply also goes through the app's real parser, so a run shows the date
  * the app would offer.
  */
@@ -59,22 +59,12 @@ const Backends = {
     label: "450M, CPU",
     config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
   },
-  enhancedCpu: {
-    label: "1.6B, CPU (2.5 GB)",
-    config: models.llm.LFM2_5_VL_1_6B.XNNPACK_8DA4W,
-  },
   // Reads through `readExpiryDate`, exactly as the app will: Standard on CPU,
   // the app's prompt, a fresh session per read, timeouts, and the parser. The
   // lab only downloads the files; the prompt box does not apply.
   app: {
     label: "App reader (450M)",
     config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
-  },
-  // Phase 6: each photo through the app reader with Standard, then
-  // Enhanced, shown side by side. Needs both models on disk.
-  compare: {
-    label: "Both models side by side (app reader)",
-    config: models.llm.LFM2_5_VL_1_6B.XNNPACK_8DA4W,
   },
 } as const;
 type Backend = keyof typeof Backends;
@@ -154,12 +144,14 @@ type Run = {
   tokens: number;
   /** What the app's parser makes of the reply. */
   parsed: ParsedDate;
-  /** App reader runs: the model, and its load and reply times. */
-  modelId?: SmartDateModelId;
+  /**
+   * App reader runs: the model (always Standard since Phase 6.5; the
+   * evaluation script scores runs that have it), and its load and reply
+   * times.
+   */
+  modelId?: "standard";
   loadMs?: number | null;
   readMs?: number | null;
-  /** Compare runs: both models' runs of one photo share this. */
-  group?: number;
 };
 
 export function DateReaderLab() {
@@ -168,7 +160,7 @@ export function DateReaderLab() {
   return (
     <LabScreen
       title="Date reader"
-      description="Photograph a printed expiry date and see the model's raw reply, the date the app would offer, and timings. For the Phase 6 evaluation, pick Both models, fill in the item and its correct date, and each photo is read by Standard and Enhanced side by side. Everything runs on the phone."
+      description="Photograph a printed expiry date and see the model's raw reply, the date the app would offer, and timings. For an evaluation, pick App reader and fill in the item and its correct date (or leave the date for the answer key). Everything runs on the phone."
     >
       <ModelStorageLab />
       <PermissionGate
@@ -239,15 +231,9 @@ function DateReaderSurface() {
       });
       if (controller.signal.aborted) return;
 
-      if (backend === "compare") {
-        // Enhanced was fetched above; Standard is the small one.
-        await download(Backends.app.config, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-      }
-
       const downloadedAt = performance.now();
       const downloadMs = downloadedAt - requestedAt;
-      if (backend === "app" || backend === "compare") {
+      if (backend === "app") {
         // The app reader loads the model itself, for every read.
         filesRef.current = files;
         setModel({ phase: "ready", downloadMs, loadMs: 0 });
@@ -318,15 +304,12 @@ function DateReaderSurface() {
     uri: string,
     source: Run["source"],
     name: string | undefined,
-    modelId: SmartDateModelId,
-    group?: number,
   ) => {
     const startedAt = performance.now();
     setStreamed("");
     setBusy("reading");
     try {
       const result = await readExpiryDate(uri, {
-        modelId,
         crop: source === "camera" ? FrameCrop : undefined,
       });
       const totalMs = performance.now() - startedAt;
@@ -334,7 +317,7 @@ function DateReaderSurface() {
       const finished = result.kind !== "error";
       if (!finished) {
         toast.error(
-          `App reader (${modelId}): ${result.reason}`,
+          `App reader: ${result.reason}`,
           result.message ?? "No date was read.",
         );
       } else {
@@ -359,10 +342,9 @@ function DateReaderSurface() {
             : result.kind === "ambiguous"
               ? { kind: "ambiguous", options: result.options }
               : { kind: "none" },
-        modelId,
+        modelId: "standard",
         loadMs: finished ? health.lastLoadMs : null,
         readMs: finished ? health.lastReadMs : null,
-        group,
       };
       setRuns((previous) => [run, ...previous]);
       const record = {
@@ -386,13 +368,7 @@ function DateReaderSurface() {
   };
 
   const read = async (uri: string, source: Run["source"], name?: string) => {
-    if (backend === "app") return readWithApp(uri, source, name, "standard");
-    if (backend === "compare") {
-      const group = Date.now();
-      await readWithApp(uri, source, name, "standard", group);
-      await readWithApp(uri, source, name, "enhanced", group);
-      return;
-    }
+    if (backend === "app") return readWithApp(uri, source, name);
     const session = sessionRef.current;
     if (!session || busy) return;
     const startedAt = performance.now();
@@ -653,30 +629,22 @@ function DateReaderSurface() {
 
       {runs.length > 0 && (
         <LabSection title="Runs (newest first)">
-          {groupRuns(runs).map((group) => (
-            <View key={group[0].id} style={styles.runGroup}>
-              {group.map((run) => (
-                <ThemedView
-                  key={run.id}
-                  type="backgroundElement"
-                  style={[styles.run, group.length > 1 && styles.runHalf]}
-                >
-                  <ThemedText type="code" selectable>
-                    {run.output.trim() || "(empty)"}
-                  </ThemedText>
-                  <ThemedText type="smallBold">
-                    {parsedLabel(run.parsed)}
-                  </ThemedText>
-                  <ThemedText
-                    type="small"
-                    themeColor="textSecondary"
-                    selectable
-                  >
-                    {runDetails(run)}
-                  </ThemedText>
-                </ThemedView>
-              ))}
-            </View>
+          {runs.map((run) => (
+            <ThemedView
+              key={run.id}
+              type="backgroundElement"
+              style={styles.run}
+            >
+              <ThemedText type="code" selectable>
+                {run.output.trim() || "(empty)"}
+              </ThemedText>
+              <ThemedText type="smallBold">
+                {parsedLabel(run.parsed)}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" selectable>
+                {runDetails(run)}
+              </ThemedText>
+            </ThemedView>
           ))}
           <LabButton label="Clear runs" onPress={() => setRuns([])} />
         </LabSection>
@@ -720,31 +688,13 @@ function modelStatus(model: ModelState): string {
   }
 }
 
-/**
- * Runs in display order, with a compare pair (same photo, both models) put
- * together so the two show side by side, Standard first.
- */
-function groupRuns(runs: Run[]): Run[][] {
-  const groups: Run[][] = [];
-  for (const run of runs) {
-    const last = groups.at(-1);
-    if (run.group && last && last[0].group === run.group) {
-      last.unshift(run);
-    } else {
-      groups.push([run]);
-    }
-  }
-  return groups;
-}
-
 function runDetails(run: Run): string {
   if (run.modelId) {
-    const name = run.modelId === "enhanced" ? "Enhanced" : "Standard";
     const parts =
       run.loadMs != null && run.readMs != null
         ? ` (load ${seconds(run.loadMs)}, reply ${seconds(run.readMs)})`
         : "";
-    return `${name} · ${run.source} · ${run.finish}\ntotal ${seconds(run.totalMs)}${parts}`;
+    return `App reader · ${run.source} · ${run.finish}\ntotal ${seconds(run.totalMs)}${parts}`;
   }
   return (
     `${Backends[run.backend].label} · ${run.source} · ${run.finish}\n` +
@@ -796,13 +746,6 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     padding: Spacing.three,
     borderRadius: Spacing.two,
-  },
-  runGroup: {
-    flexDirection: "row",
-    gap: Spacing.two,
-  },
-  runHalf: {
-    flex: 1,
   },
   field: {
     borderWidth: StyleSheet.hairlineWidth,

@@ -1,5 +1,7 @@
 # Smart date reading: accuracy evaluation (Phase 6)
 
+> Outcome: Enhanced was dropped after this evaluation (decision D12 in the v1.2 plan, 2026-12-03). Standard is the only model; the **Both models** mode described below was removed in Phase 6.5.
+
 Pixel 11 (Android 17, 12 GB), 2026-12-03. Each photo was taken once with the
 Labs "Date reader" in **Both models** mode, so Standard and Enhanced read the
 exact same photo through the app's own reader: `readExpiryDate` with the
