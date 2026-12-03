@@ -15,6 +15,13 @@ export type SmartDateHealth = {
   inFlight: { modelId: SmartDateModelId; startedAt: number } | null;
   /** Unfinished foreground reads in a row on the current model (D6). */
   consecutiveUnfinished: number;
+  /** Reads in a row that hit a timeout (Phase 4); Settings suggests a change at 3. */
+  consecutiveSlow: number;
+  /**
+   * A step-down (D6) the user has not been told about yet. Shown once at
+   * launch, then cleared.
+   */
+  notice: SmartDateNotice | null;
   /** The most recent read's timings, for Settings and the Labs screen. */
   lastLoadMs: number | null;
   lastReadMs: number | null;
@@ -28,9 +35,14 @@ export type SmartDateHealth = {
   pendingSwitch: { from: SmartDateModelId; to: SmartDateModelId } | null;
 };
 
+/** Why smart date reading changed by itself (D6). */
+export type SmartDateNotice = "stepped-down" | "turned-off";
+
 export const DefaultHealth: SmartDateHealth = {
   inFlight: null,
   consecutiveUnfinished: 0,
+  consecutiveSlow: 0,
+  notice: null,
   lastLoadMs: null,
   lastReadMs: null,
   testRuns: {},
@@ -55,6 +67,10 @@ function isNonNegative(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
+function isCount(value: unknown): value is number {
+  return Number.isInteger(value) && isNonNegative(value);
+}
+
 /**
  * Reads the stored record, falling back per field to the default for
  * anything missing or invalid. Never throws.
@@ -71,7 +87,14 @@ export function parseHealth(raw: string | null): SmartDateHealth {
     return DefaultHealth;
   }
 
-  const { inFlight, consecutiveUnfinished, lastLoadMs, lastReadMs } = stored;
+  const {
+    inFlight,
+    consecutiveUnfinished,
+    consecutiveSlow,
+    notice,
+    lastLoadMs,
+    lastReadMs,
+  } = stored;
   const testRuns: SmartDateHealth["testRuns"] = {};
   if (isObject(stored.testRuns)) {
     for (const id of ModelIds) {
@@ -94,11 +117,12 @@ export function parseHealth(raw: string | null): SmartDateHealth {
       isNonNegative(inFlight.startedAt)
         ? { modelId: inFlight.modelId, startedAt: inFlight.startedAt }
         : null,
-    consecutiveUnfinished:
-      Number.isInteger(consecutiveUnfinished) &&
-      isNonNegative(consecutiveUnfinished)
-        ? consecutiveUnfinished
-        : 0,
+    consecutiveUnfinished: isCount(consecutiveUnfinished)
+      ? consecutiveUnfinished
+      : 0,
+    consecutiveSlow: isCount(consecutiveSlow) ? consecutiveSlow : 0,
+    notice:
+      notice === "stepped-down" || notice === "turned-off" ? notice : null,
     lastLoadMs: isNonNegative(lastLoadMs) ? lastLoadMs : null,
     lastReadMs: isNonNegative(lastReadMs) ? lastReadMs : null,
     testRuns,

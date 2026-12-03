@@ -6,7 +6,9 @@ import {
   type LLMChatTurnResult,
 } from "react-native-executorch";
 
-import { getHealth } from "./health";
+import { preferencesStorage } from "@/lib/preferences-storage";
+
+import { getHealth, resetHealthForTests } from "./health";
 import { isModelDownloaded } from "./model-files";
 import { prepareImage } from "./prepare-image";
 import { isReadingExpiryDate, readExpiryDate } from "./read-expiry-date";
@@ -65,6 +67,8 @@ function useSession(session: FakeSession) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (preferencesStorage as unknown as { clear: () => void }).clear();
+  resetHealthForTests();
   jest.mocked(isModelDownloaded).mockResolvedValue(true);
   jest.mocked(prepareImage).mockResolvedValue({
     image: {
@@ -188,6 +192,32 @@ describe("readExpiryDate", () => {
     expect(session.stop).toHaveBeenCalled();
     expect(session.dispose).toHaveBeenCalled();
     expect(deleteFile).toHaveBeenCalledWith("file:///cache/cropped.jpg");
+    // A slow read, not a crash (Phase 4).
+    expect(getHealth()).toMatchObject({ inFlight: null, consecutiveSlow: 1 });
+  });
+
+  it("marks the read for the crash sentinel while the model runs", async () => {
+    let markedDuringRead: unknown;
+    useSession(
+      fakeSession(async () => {
+        markedDuringRead = getHealth().inFlight;
+        return turnWith("NONE");
+      }),
+    );
+
+    await readExpiryDate("file:///photo.jpg", options);
+
+    expect(markedDuringRead).toMatchObject({ modelId: "standard" });
+    expect(getHealth().inFlight).toBeNull();
+  });
+
+  it("does not mark a read that never reaches the model", async () => {
+    jest.mocked(isModelDownloaded).mockResolvedValue(false);
+
+    await readExpiryDate("file:///photo.jpg", options);
+
+    expect(getHealth().inFlight).toBeNull();
+    expect(createLLMChatSession).not.toHaveBeenCalled();
   });
 
   it("gives up on a slow load, and frees the model when it arrives", async () => {
@@ -205,8 +235,10 @@ describe("readExpiryDate", () => {
     });
 
     expect(result).toEqual({ kind: "error", reason: "timeout" });
-    // Still busy: the abandoned load holds memory until it finishes.
+    // Still busy: the abandoned load holds memory until it finishes, so a
+    // kill now still counts.
     expect(isReadingExpiryDate()).toBe(true);
+    expect(getHealth().inFlight).not.toBeNull();
     await expect(readExpiryDate("file:///photo.jpg", options)).resolves.toEqual(
       {
         kind: "error",
@@ -218,6 +250,7 @@ describe("readExpiryDate", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.dispose).toHaveBeenCalled();
     expect(session.sendMessage).not.toHaveBeenCalled();
+    expect(getHealth().inFlight).toBeNull();
   });
 
   it("stops when the caller aborts mid-read", async () => {

@@ -263,6 +263,14 @@ Branch: `feat/smart-date-safety`
 
 Acceptance: unit tests for sentinel logic (unfinished read counted on launch, not counted after going to background, counter reset after success and on model change, step-down at 2, message shown once). Manual: force-stop the app during a read twice and confirm the step-down and message.
 
+As built (2026-12-03):
+- **Sentinel (`sentinel.ts`):** `readExpiryDate` sets the mark just before the model loads, so a read that never reaches the model (missing model, image error) is not marked. The mark is cleared when the read ends. An abandoned load or generation keeps the mark until it has wound down, because it still holds the model's memory. A read that starts while the app is in the background is not marked. On return to the foreground mid-read, the mark is written again.
+- **Counters:** a completed read resets both counters. Cancelled or failed reads change neither. A timeout adds to `consecutiveSlow` but is not an unfinished read. `commitSwitch` resets `consecutiveUnfinished` (Phase 2).
+- **Step-down:** Enhanced to Standard also deletes the Enhanced files (only one model is kept, D3). Standard to off keeps the Standard files, so turning the feature back on needs no download. The notice is stored in the health record and shown once as an alert by `useSmartDateNotice` in the root layout.
+- **Slow reads:** `shouldSuggestChange()` is true after 3 timeouts in a row. The Settings line that uses it is Phase 5.
+- **Footprint rules hold:** the model loads only for a read (the scan screen and the Labs tool) and is freed after it; the image is cropped to the frame and downscaled to 512 px; output is capped at 96 tokens; one read runs at a time (`busy`, including wind-down).
+- **Development aids:** a log line `[smart-date] read started` in development builds, and a "Turn it back on" button in the Labs Model storage panel until the Settings toggle exists.
+
 ---
 
 ## Phase 5: Settings section

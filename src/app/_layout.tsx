@@ -9,6 +9,7 @@ import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { toastConfig } from "@/components/undo-toast";
 import { PantryDatabaseProvider } from "@/db/pantry-database-provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useSmartDateNotice } from "@/hooks/use-smart-date-notice";
 import { initOnDeviceAi } from "@/lib/on-device-ai";
 import { initPreferences } from "@/lib/preferences";
 import { persister, PersistMaxAge, queryClient } from "@/lib/query-client";
@@ -25,6 +26,7 @@ initOnDeviceAi();
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   useAppStateFocusManager();
+  useSmartDateNotice();
 
   return (
     // Required at the root for any gesture-handler gesture, such as swiping a
