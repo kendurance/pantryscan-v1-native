@@ -150,3 +150,54 @@ Copy the expiry or best-by date exactly as it is printed on this package, letter
 Reply with only that text, or NONE if no date is legible.
 Ignore lot codes, times, and packed or manufactured dates.
 ```
+
+## Pixel 11 (Android 17, 12 GB), in-app camera, "copy lines" prompt (2026-12-03)
+
+Photos taken through the lab's camera box; no manual cropping. "Final" is the
+last attempt per item (retakes are part of the real flow), "first" the first.
+
+| #   | Item               | Correct date | 450M CPU                           | 1.6B CPU                    |
+| --- | ------------------ | ------------ | ---------------------------------- | --------------------------- |
+| 1   | McCormick paprika  | 2028-09-07   | ✓ SEP 07 28                        | none ("BB", twice)          |
+| 2   | Mio Energy         | 2026-05-28   | ✓                                  | ✓                           |
+| 3   | Crystal Light      | 2027-06-19   | ✓                                  | ✓                           |
+| 4   | Tajin              | 2027-06      | retake ✓ BJUN2027                  | none (lot line)             |
+| 5   | Liquid smoke       | 2029-09-30   | retake ✓ 09/30/29 (label covered)  | ✓                           |
+| 6   | Brown basmati rice | 2027-05      | retake ✓ BEST BEFORE:MAY/2027      | ✓                           |
+| 7   | Quinoa             | 2027-11      | ✓                                  | ✓                           |
+| 8   | Pasta              | 2026-08-19   | ✓ AUG 19 26                        | retake ✓                    |
+| 9   | Beans              | 2028-12-23   | ✓                                  | ✓                           |
+| 10  | Sloppy Joe sauce   | 2028-11-28   | none ("REBFT 2028")                | ✓ NOV 28 2028               |
+| 11  | Badia seasoning    | 2031-09      | none (2009, outside window)        | none (2020, outside window) |
+| 12  | ACV                | 2029-10-05   | retake ✗ OCT05/02/29 (garbled)     | ✓                           |
+| 13  | Dentyne Ice        | 2028-01      | ✓                                  | ✓                           |
+| 14  | Lipton red box     | 2026-10-11   | ✗ OCT11226                         | ✓ OCT1126                   |
+| 15  | Lipton blue box    | 2026-08-22   | ✓                                  | NONE                        |
+| 16  | Liquid IV          | 2027-05-19   | **✗ 10May2027 (plausible, wrong)** | retake ✓                    |
+| 17  | Sardines           | 2030-06-13   | ✓                                  | ✓                           |
+| 18  | Gillette           | 2027-08      | ✓ EXP08/2027                       | none (lot, twice)           |
+| 19  | Vicks VapoRub      | 2027-05      | ✓                                  | none ("EXP:", twice)        |
+| 20  | Kirkland popcorn   | 2027-07-25   | ✓ JUL2527                          | none ("BEST BY:", twice)    |
+| 21  | Aller-tec          | 2027-07      | ✓                                  | NONE (twice)                |
+| 22  | Ginkgo biloba      | 2028-12      | ✓                                  | NONE                        |
+| 23  | Fish oil           | 2029-05      | ✓                                  | ✓                           |
+|     | **Final**          |              | **18 of 23 (78%)**, 1 to 3 wrong   | **14 of 23 (61%)**, 0 wrong |
+|     | **First attempt**  |              | 15 of 23 (65%)                     | 11 of 23 (48%)              |
+
+Speed (total per read, Pixel CPU): 450M 2.6 to 3.9 s (prefill about 2.4 s);
+1.6B 8.5 to 11.6 s. The Mac emulator was faster than the phone.
+
+GPU (450M, auto, which resolves to Vulkan): gibberish on the Pixel too, so the
+Vulkan build is unusable, not just an emulator problem. Phase 1 must ask for
+`XNNPACK_8DA4W` explicitly, never `DEFAULT`.
+
+Notes:
+
+- The 1.6B often stops right after the label ("BB", "EXP:", "BEST BY:") when
+  the date follows on its own line or after a gap. Every read uses a fresh
+  session, so this is not the model degrading over time; it did it on the
+  first photo too.
+- Dense labels pull the model onto nearby text (liquid smoke, pasta); covering
+  the rest of the label fixed it. A tighter camera box may help.
+- The plausible wrong reads (Liquid IV as May 10, Lipton red as OCT11226)
+  pass the date window, so the confirm screen is essential.
