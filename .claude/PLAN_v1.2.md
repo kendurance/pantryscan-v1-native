@@ -240,7 +240,7 @@ As built (2026-12-03):
 - **Route and flow:** the route is `src/app/scan-expiry.tsx`, a modal titled "Scan date". It hands off to `ScanExpiryFlow` (`src/components/scan-expiry/`), which runs these stages in one screen: checking, consent, camera, reading, result. The consent prompt is the first stage of the same route, not a separate sheet. A `model-missing` result returns to it.
 - **Model loading (differs from step 6):** the model loads for each read and is freed after it, because `readExpiryDate` needs a fresh session per photo (Phase 0). A load took about 1.5 s on the Pixel. Nothing stays in memory while the camera is open.
 - **Frame:** 0.75 of the width, 3:1 (`scan-frame.ts`). Still to tune on the Pixel.
-- **Zoom:** pinch moves `zoom` by 0.3 for each doubling of finger distance. There is no 2x button, because the camera's zoom range differs per phone; a "1x" button resets the zoom.
+- **Zoom:** pinch moves `zoom` by 0.3 for each doubling of finger distance. For one-handed use, zoom out and zoom in buttons sit above the shutter and step by 0.05 (5% of the range); tapping the level between them resets it. There is no 2x preset, because the zoom range differs per phone.
 - **Reading state:** shows the framed part of the full photo, and Retake stays available. A new photo waits for a stopped read to wind down instead of failing as busy.
 - **Ambiguous dates:** the message is "The date on the label can be read two ways. Which is it?" The raw reply is the whole copied text, so the matched token is not quoted.
 - **Adjust on a past date:** the picker's minimum drops to that date, so the picker can show it.

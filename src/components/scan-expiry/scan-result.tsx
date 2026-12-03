@@ -39,6 +39,18 @@ export function ScanResult({ result, onFinish, onRetake }: ScanResultProps) {
           accessibilityLabel="The photo that was read"
         />
       )}
+      {/* Development builds only: what the model copied, to see why a
+          label fails (misread, or nothing seen). */}
+      {__DEV__ && "raw" in result && (
+        <ThemedText type="code" themeColor="textSecondary">
+          {`Model read: ${result.raw || "(nothing)"}`}
+        </ThemedText>
+      )}
+      {__DEV__ && result.kind === "error" && result.message && (
+        <ThemedText type="code" themeColor="textSecondary">
+          {`Error: ${result.message}`}
+        </ThemedText>
+      )}
       <ResultBody result={result} onFinish={onFinish} />
       <View style={styles.actions}>
         {result.kind === "found" ? (

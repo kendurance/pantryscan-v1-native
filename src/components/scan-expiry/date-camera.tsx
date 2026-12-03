@@ -22,6 +22,8 @@ import { toast } from "@/lib/toast";
  * Pixel.
  */
 const PinchZoomPerScale = 0.3;
+/** How far one tap of a zoom button moves the zoom. Tune on the Pixel. */
+const ZoomStep = 0.05;
 
 type DateCameraProps = {
   /** Called with the full photo; the caller crops it to the frame. */
@@ -67,6 +69,13 @@ function CameraSurface({ onCapture }: DateCameraProps) {
     },
   });
 
+  const stepZoom = (direction: 1 | -1) => {
+    setZoom((current) => {
+      const next = Math.round((current + direction * ZoomStep) * 100) / 100;
+      return Math.min(1, Math.max(0, next));
+    });
+  };
+
   const capture = async () => {
     if (!cameraRef.current || capturing) return;
     setCapturing(true);
@@ -99,8 +108,35 @@ function CameraSurface({ onCapture }: DateCameraProps) {
       </GestureDetector>
 
       <ThemedText themeColor="textSecondary" style={styles.hint}>
-        Fit the date inside the box. Pinch to zoom.
+        Fit the date inside the box. Zoom in rather than moving closer.
       </ThemedText>
+
+      {/* Zoom buttons sit right above the shutter, in thumb reach: the other
+          hand is usually holding the item. Pinch works too. */}
+      <View style={styles.controls}>
+        <Button
+          iconOnly
+          icon={Icons.zoomOut}
+          accessibilityLabel="Zoom out"
+          disabled={zoom <= 0}
+          onPress={() => stepZoom(-1)}
+        />
+        <Button
+          variant="ghost"
+          label={zoom > 0 ? `Zoom ${Math.round(zoom * 100)}%` : "No zoom"}
+          accessibilityHint="Resets the zoom"
+          disabled={zoom <= 0}
+          onPress={() => setZoom(0)}
+          style={styles.zoomLevel}
+        />
+        <Button
+          iconOnly
+          icon={Icons.zoomIn}
+          accessibilityLabel="Zoom in"
+          disabled={zoom >= 1}
+          onPress={() => stepZoom(1)}
+        />
+      </View>
 
       <View style={styles.controls}>
         <Button
@@ -120,16 +156,6 @@ function CameraSurface({ onCapture }: DateCameraProps) {
           onPress={() => void capture()}
           style={styles.shutter}
         />
-        {zoom > 0 ? (
-          <Button
-            variant="ghost"
-            label="1x"
-            accessibilityLabel="Reset zoom"
-            onPress={() => setZoom(0)}
-          />
-        ) : (
-          <View style={styles.spacer} />
-        )}
       </View>
     </View>
   );
@@ -167,7 +193,7 @@ const styles = StyleSheet.create({
   shutter: {
     flex: 1,
   },
-  spacer: {
-    width: 48,
+  zoomLevel: {
+    flex: 1,
   },
 });
