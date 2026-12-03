@@ -108,7 +108,7 @@ plugins.
 ### Test and check
 
 ```bash
-npm test            # 328 tests: API parsing, SQL, migrations, mutations, reminders, date reading, screens
+npm test            # 345 tests: API parsing, SQL, migrations, mutations, reminders, date reading, screens
 npm run lint
 npx tsc --noEmit
 ```

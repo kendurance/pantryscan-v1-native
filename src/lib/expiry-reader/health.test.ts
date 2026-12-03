@@ -38,6 +38,8 @@ describe("parseHealth", () => {
     const health = {
       inFlight: { modelId: "standard" as const, startedAt: 1_796_316_224_519 },
       consecutiveUnfinished: 1,
+      consecutiveSlow: 2,
+      notice: "stepped-down" as const,
       lastLoadMs: 1500,
       lastReadMs: 3400,
       testRuns: { enhanced: { ms: 9800, ok: true } },
@@ -52,6 +54,8 @@ describe("parseHealth", () => {
         stored({
           inFlight: { modelId: "huge", startedAt: 5 },
           consecutiveUnfinished: -1,
+          consecutiveSlow: 1.5,
+          notice: "exploded",
           lastLoadMs: "fast",
           lastReadMs: 3400,
           testRuns: {

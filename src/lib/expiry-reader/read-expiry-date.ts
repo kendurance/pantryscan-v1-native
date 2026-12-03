@@ -11,6 +11,7 @@ import { updateHealth } from "./health";
 import { isModelDownloaded, modelConfig } from "./model-files";
 import { parseResponse } from "./parse-response";
 import { prepareImage, type CropFraction } from "./prepare-image";
+import { markReadEnded, markReadStarted } from "./sentinel";
 import { ExpiryPrompt, MaxReplyTokens } from "./prompt";
 import type { DateOrder, ReadResult, SmartDateModelId } from "./types";
 
@@ -74,6 +75,8 @@ export async function readExpiryDate(
   let previewUri: string | null = null;
   let keepPreview = false;
   let session: LLMChatSession | null = null;
+  // For the crash sentinel (D6): set once the model starts loading.
+  let sentinelOutcome: "completed" | "timeout" | "other" | null = null;
 
   try {
     const { signal } = options;
@@ -90,6 +93,10 @@ export async function readExpiryDate(
     // A cache hit: the files were just checked, so this returns their paths.
     const files = await download(modelConfig(options.modelId));
 
+    // From here the model uses real memory: a kill now counts (D6).
+    markReadStarted(options.modelId);
+    sentinelOutcome = "other";
+
     const loadStart = Date.now();
     const loading = createLLMChatSession(files, {
       generationConfig: { maxNewTokens: MaxReplyTokens, temperature: 0 },
@@ -105,6 +112,7 @@ export async function readExpiryDate(
         (late) => late.dispose(),
         () => {},
       );
+      if (loaded.kind === "timeout") sentinelOutcome = "timeout";
       return stopped(loaded.kind);
     }
     session = loaded.value;
@@ -132,9 +140,11 @@ export async function readExpiryDate(
           () => running.dispose(),
         );
       }
+      if (read.kind === "timeout") sentinelOutcome = "timeout";
       return stopped(read.kind);
     }
 
+    sentinelOutcome = "completed";
     // Shown in Settings and the Labs screen (Phase 5).
     updateHealth({ lastLoadMs, lastReadMs: Date.now() - readStart });
 
@@ -154,12 +164,16 @@ export async function readExpiryDate(
   } finally {
     session?.dispose();
     if (previewUri && !keepPreview) deleteQuietly(previewUri);
-    if (windingDown) {
-      void windingDown.finally(() => {
-        busy = false;
-      });
-    } else {
+    // An abandoned run still holds the model's memory until it winds down,
+    // so the sentinel mark stays until then too.
+    const finish = () => {
+      if (sentinelOutcome) markReadEnded(sentinelOutcome);
       busy = false;
+    };
+    if (windingDown) {
+      void windingDown.finally(finish);
+    } else {
+      finish();
     }
   }
 }
