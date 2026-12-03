@@ -311,11 +311,20 @@ This produces the evidence for the README and for deciding whether Enhanced is w
 
 1. Use the 20 to 30 label photos taken in Phase 0 (add more if gaps showed up). Mix: cans, jars, bottles, boxes, dot-matrix print, embossed or stamped dates, labels with both a pack date and an expiry date, and at least a few numeric dates where day and month are both 12 or under. Phase 0 already has the Standard baseline; this phase adds Enhanced and prompt tuning.
 2. Extend the Labs "Date reader" screen to run a photo through both models and show both answers and times side by side.
-3. Record results in `docs/smart-date-eval.md`: one row per label with label type, the correct date, Standard's answer and time, Enhanced's answer and time. Summary at the top: accuracy for each model and median read time on the Pixel 10.
+3. Record results in `docs/smart-date-eval.md`: one row per label with label type, the correct date, Standard's answer and time, Enhanced's answer and time. Summary at the top: accuracy for each model and median read time on the Pixel 11.
    - Keep the photos out of git (size). If a few small cropped examples are useful in the README, add those only.
 4. Use the results to tune the prompt, the timeout (D5), and the RAM minimums (`models.ts`). Re-run after each prompt change and note the before and after.
 
 Acceptance: `docs/smart-date-eval.md` exists with real numbers. Thresholds in code match the findings.
+
+As built, tooling (2026-12-03):
+- **Lab "Both models" backend:** reads each photo through `readExpiryDate` with Standard, then Enhanced (the app's prompt, parser, timeouts and fresh session), and shows the two runs side by side. Loading it downloads both models if needed. App reader runs record the model, load time, reply time and total; failures (timeouts) are recorded too.
+- **Lab camera frame:** now the scan screen's (`scan-frame.ts`, 0.75 wide, 3:1) instead of the Phase 0 box, so the evaluation measures what ships.
+- **Lab "Evaluation label" fields:** the item and its correct date (`YYYY-MM-DD`, or `YYYY-MM` for month-only), saved with each run.
+- **Answer key:** `scripts/smart-date-eval-key.json` holds the correct dates of the known set (the Phase 0 Pixel items and the held-out set), so in the lab only the item name is typed. Names are matched loosely (all words of an alias must appear). A run with a correct date typed in uses that instead, and names that match nothing are listed as not scored.
+- **`scripts/smart-date-eval.mjs`:** scores the pulled `runs.jsonl` per item and model. It counts first and final attempts; a two-way date counts as right when the right reading is offered; it prints the medians. Its output goes into `docs/smart-date-eval.md`.
+
+Results (2026-12-03), in `docs/smart-date-eval.md`: 23 items, one photo each, both models on the same photo. Standard got 17 of 23 right (74%), 2 wrong dates (both one digit off), median reply 3.5 s. Enhanced got 8 of 23 (35%), no wrong dates, median reply 9.9 s; it mostly stops after the "BEST BY:" line. Enhanced read 3 labels Standard missed (and an upside-down one). Timeouts, the 10 s test threshold, and the prompt are unchanged; the doc shows why. The memory minimums still wait on the Phase 4 low-memory emulator test.
 
 ---
 
