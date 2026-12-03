@@ -66,7 +66,7 @@ A phone can pass the spec check and still not have enough free memory at the mom
 | D4 | Prompt output format | The model copies the printed text near the date, line by line, exactly as printed, or replies `NONE`. Code (the parser) finds the expiry date in that text and converts it. Not `YYYY-MM-DD` from the model: in Phase 0 the 450M model scored 0 of 7 that way, because it reads text well but cannot convert it. Not JSON (structured output is not documented for these models, and small models follow simple formats more reliably). |
 | D5 | Timeouts | Two separate limits: **load** (model into memory, starts at 30 seconds) and **read** (generation only, 20 seconds). Either one falls back to the date picker. Tune both after Phase 6. |
 | D6 | Crash step-down | Two consecutive unfinished foreground reads on the same model trigger a step down (Enhanced to Standard, Standard to off). The counter resets when the model changes. |
-| D10 | Day/month order | Default from the device locale, not a fixed US rule. Use the built-in `Intl` (for example the order of the `day` and `month` parts from `new Intl.DateTimeFormat(undefined).formatToParts(...)`), with no new dependency. In Phase 1, confirm on the Pixel that Hermes returns the phone's region here; add `expo-localization` only if it does not. When a numeric date is valid both ways, the confirm screen shows both readings and the user picks. |
+| D10 | Day/month order | Default from the device locale, not a fixed US rule. Use the built-in `Intl` (for example the order of the `day` and `month` parts from `new Intl.DateTimeFormat(undefined).formatToParts(...)`), with no new dependency. In Phase 1, confirm on the Pixel that Hermes returns the phone's region here; add `expo-localization` only if it does not. Confirmed (2026-12-03): Hermes on the Pixel 11 reports the locale `en-US` and month-first order, so `expo-localization` is not needed. When a numeric date is valid both ways, the confirm screen shows both readings and the user picks. |
 | D11 | Past dates | A scanned date in the past is allowed with a warning (the Expired section exists for this). This deliberately differs from the picker, which keeps `minimumDate` at today. |
 | D7 | Architecture seam | Everything goes through one function, `readExpiryDate(imageUri, options)`, so Gemini Nano (or anything else) can be added later without touching the UI. |
 | D8 | iOS | Out of scope for building and testing in v1.2, but no Android-only code in the shared layer. |
@@ -120,11 +120,12 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
    ```ts
    type SmartDateModelId = "standard" | "enhanced";
    type ReadResult =
-     | { kind: "found"; date: string /* YYYY-MM-DD */; raw: string }
-     | { kind: "ambiguous"; options: [string, string] /* both YYYY-MM-DD, locale default first */; raw: string }
-     | { kind: "none"; raw: string }
-     | { kind: "error"; reason: "timeout" | "unavailable" | "model-missing" | "failed"; message?: string };
+     | { kind: "found"; date: string /* YYYY-MM-DD */; raw: string; imageUri: string }
+     | { kind: "ambiguous"; options: [string, string] /* both YYYY-MM-DD, locale default first */; raw: string; imageUri: string }
+     | { kind: "none"; raw: string; imageUri: string }
+     | { kind: "error"; reason: "timeout" | "unavailable" | "model-missing" | "busy" | "cancelled" | "failed"; message?: string };
    ```
+   As built (2026-12-03): `imageUri` is the cropped photo for the confirm screen; `busy` (another read is running or winding down) and `cancelled` (the caller aborted) were added.
 2. **`models.ts`:** the model registry. For each id: library model constant, display name ("Standard", "Enhanced"), approximate size label, minimum RAM for offering it. Phones report less than their marketed RAM (a "4 GB" phone often reports about 3.5 to 3.7 GB), so compare `Device.totalMemory` against a margin: start with 3.5 GB for Standard and 5.5 GB for Enhanced; adjust after Phase 6.
 3. **`prompt.ts`:** exports the prompt string (D4). Keep it in TypeScript so it can be tuned with a reload instead of a rebuild. Start from the Phase 0 winner:
    ```
@@ -151,10 +152,10 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
 7. **`read-expiry-date.ts`:** the single seam (D7). `readExpiryDate(imageUri, { modelId, timeoutMs, signal })`:
    - Prepares the image, runs the model with the prompt, caps the output length (copied lines need a few dozen tokens; the lab uses 96, which also stops the occasional repeating loop), parses the response.
    - Uses the `XNNPACK_8DA4W` model build, never `DEFAULT` (Vulkan output is gibberish; see Facts).
-   - Uses a fresh `LLMChatSession` for every read, or drives `llm.createLLMRunner` directly: a session re-sends all earlier photos on each turn (see Facts). Measure the reload cost on the Pixel and choose.
+   - Uses a fresh `LLMChatSession` for every read, or drives `llm.createLLMRunner` directly: a session re-sends all earlier photos on each turn (see Facts). Measure the reload cost on the Pixel and choose. Built with a fresh session per read (2026-12-03): on the emulator, recreating the 450M session took about 0.35 s once the files were cached. On the Pixel 11, a whole read through `readExpiryDate` (load plus read) took 4.1 to 5.3 s, against 2.6 to 3.9 s for a read alone in Phase 0, so loading adds about 1.5 s. Kept: the runner-level alternative is not worth it.
    - Enforces the load and read timeouts (D5); interrupts the generation if the library supports it.
    - Allows only one read at a time. If generation cannot be interrupted, exposes a "busy" state so the UI can disable Retake until the abandoned run ends.
-   - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it).
+   - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it). As built: the confirm screen must show the cropped photo, so on `found`, `ambiguous`, and `none` it is returned as `imageUri` and the capture screen deletes it, along with its own captured photo, when it closes. On errors the reader deletes it.
    - Lives in a platform-split file; `read-expiry-date.web.ts` returns `{ kind: "error", reason: "unavailable" }`.
    - Never throws: every failure becomes an `error` result.
 8. **Jest:** a basic mock of `react-native-executorch` is already in `src/test/setup.ts` (Phase 0). Extend it as needed.

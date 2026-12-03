@@ -1,0 +1,6 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`ExpiryPrompt matches the reviewed wording 1`] = `
+"Copy all the text printed near the expiry or best-by date, line by line, exactly as printed.
+Reply with only that text, or NONE if no date is legible."
+`;

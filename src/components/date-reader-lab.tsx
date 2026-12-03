@@ -22,20 +22,23 @@ import { ThemedView } from "./themed-view";
 
 import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { deviceDateOrder } from "@/lib/expiry-reader/date-order";
+import { parseResponse } from "@/lib/expiry-reader/parse-response";
 import {
   prepareImage,
   type CropFraction,
 } from "@/lib/expiry-reader/prepare-image";
+import { ExpiryPrompt, MaxReplyTokens } from "@/lib/expiry-reader/prompt";
+import { readExpiryDate } from "@/lib/expiry-reader/read-expiry-date";
+import type { ParsedDate } from "@/lib/expiry-reader/types";
 import { toast } from "@/lib/toast";
 
 /*
- * Phase 0 spike for smart date reading (.claude/PLAN_v1.2.md). It answers one
- * question: can the Standard model read printed expiry dates on this phone,
- * fast enough to be useful? It stays as a lab afterwards and becomes the
- * accuracy evaluation tool in Phase 6.
- *
- * Deliberately raw: it shows the model's exact reply and the timings, and does
- * no parsing or validation. That is Phase 1's job.
+ * Phase 0 spike for smart date reading (.claude/PLAN_v1.2.md), kept as the
+ * evaluation tool for Phase 6. Unlike `readExpiryDate`, it can switch models,
+ * backends, and prompts, and it shows the model's exact reply and timings.
+ * Each reply also goes through the app's real parser, so a run shows the date
+ * the app would offer.
  */
 
 /**
@@ -55,12 +58,15 @@ const Backends = {
     label: "1.6B, CPU (2.5 GB)",
     config: models.llm.LFM2_5_VL_1_6B.XNNPACK_8DA4W,
   },
+  // Reads through `readExpiryDate`, exactly as the app will: Standard on CPU,
+  // the app's prompt, a fresh session per read, timeouts, and the parser. The
+  // lab only downloads the files; the prompt box does not apply.
+  app: {
+    label: "App reader (450M)",
+    config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
+  },
 } as const;
 type Backend = keyof typeof Backends;
-
-// A date alone needs about 10 tokens; copying every printed line (the "lines"
-// prompt) needs a few dozen. Generation ends sooner when the model is done.
-const MaxNewTokens = 96;
 
 // Prompts from the emulator passes (.claude/date-reader-eval.md). Both ask the
 // model to copy text as printed and leave converting it to code. No example
@@ -74,18 +80,10 @@ const Prompts = {
       "Ignore lot codes, times, and packed or manufactured dates.",
     ].join("\n"),
   },
-  // Leaves choosing the right line to code: the 1.6B model read well but
-  // often picked a time, lot code, or MFG date instead of the expiry date.
-  lines: {
-    label: "Copy lines prompt",
-    text: [
-      "Copy all the text printed near the expiry or best-by date, line by line, exactly as printed.",
-      "Reply with only that text, or NONE if no date is legible.",
-    ].join("\n"),
-  },
+  // The app's prompt (D4): it leaves choosing the right line to the parser.
+  lines: { label: "App prompt (copy lines)", text: ExpiryPrompt },
 } as const;
-// The held-out set scored best with "lines" (450M: 19 of 26 correct).
-const DraftPrompt = Prompts.lines.text;
+const DraftPrompt = ExpiryPrompt;
 
 /**
  * The camera frame: a wide, short box in the middle of a 3:4 preview, as
@@ -115,7 +113,7 @@ function createReadSession(files: LLMModel): Promise<LLMChatSession> {
   return createLLMChatSession(files, {
     resetOnTurn: true,
     // Greedy decoding: the same photo and prompt always give the same answer.
-    generationConfig: { maxNewTokens: MaxNewTokens, temperature: 0 },
+    generationConfig: { maxNewTokens: MaxReplyTokens, temperature: 0 },
   });
 }
 
@@ -158,6 +156,8 @@ type Run = {
   decodeMs: number;
   totalMs: number;
   tokens: number;
+  /** What the app's parser makes of the reply. */
+  parsed: ParsedDate;
 };
 
 export function DateReaderLab() {
@@ -234,6 +234,12 @@ function DateReaderSurface() {
 
       const downloadedAt = performance.now();
       const downloadMs = downloadedAt - requestedAt;
+      if (backend === "app") {
+        // The app reader loads the model itself, for every read.
+        filesRef.current = files;
+        setModel({ phase: "ready", downloadMs, loadMs: 0 });
+        return;
+      }
       setModel({ phase: "loading", downloadMs });
 
       const session = await createReadSession(files);
@@ -295,7 +301,67 @@ function DateReaderSurface() {
     }
   };
 
+  const readWithApp = async (
+    uri: string,
+    source: Run["source"],
+    name?: string,
+  ) => {
+    const startedAt = performance.now();
+    setStreamed("");
+    setBusy("reading");
+    try {
+      const result = await readExpiryDate(uri, {
+        modelId: "standard",
+        crop: source === "camera" ? FrameCrop : undefined,
+      });
+      const totalMs = performance.now() - startedAt;
+      if (result.kind === "error") {
+        toast.error(
+          `App reader: ${result.reason}`,
+          result.message ?? "No date was read.",
+        );
+        return;
+      }
+      setPreview(result.imageUri);
+      setStreamed(result.raw);
+      const run: Run = {
+        id: Date.now(),
+        source,
+        backend,
+        output: result.raw,
+        finish: result.kind,
+        prepareMs: 0,
+        prefillMs: 0,
+        decodeMs: 0,
+        totalMs,
+        tokens: 0,
+        parsed:
+          result.kind === "found"
+            ? { kind: "found", date: result.date }
+            : result.kind === "ambiguous"
+              ? { kind: "ambiguous", options: result.options }
+              : { kind: "none" },
+      };
+      setRuns((previous) => [run, ...previous]);
+      saveRun(
+        {
+          ...run,
+          at: new Date(run.id).toISOString(),
+          photo: uri,
+          name,
+          prompt: ExpiryPrompt,
+          dateOrder: deviceDateOrder(),
+        },
+        result.imageUri,
+        run.id,
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const read = async (uri: string, source: Run["source"], name?: string) => {
+    if (backend === "app") return readWithApp(uri, source, name);
     const session = sessionRef.current;
     if (!session || busy) return;
     const startedAt = performance.now();
@@ -335,6 +401,10 @@ function DateReaderSurface() {
         decodeMs: stats?.durationMs ?? 0,
         totalMs: performance.now() - startedAt,
         tokens: stats?.numTokens ?? 0,
+        parsed: parseResponse(output, {
+          order: deviceDateOrder(),
+          today: new Date(),
+        }),
       };
       setRuns((previous) => [run, ...previous]);
 
@@ -447,6 +517,9 @@ function DateReaderSurface() {
         <ThemedText type="small" themeColor="textSecondary">
           {modelStatus(model)}
         </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {`Numeric dates read as ${deviceDateOrder() === "mdy" ? "month first" : "day first"} (locale ${Intl.DateTimeFormat().resolvedOptions().locale}).`}
+        </ThemedText>
       </LabSection>
 
       <ThemedView style={styles.preview}>
@@ -532,11 +605,16 @@ function DateReaderSurface() {
               <ThemedText type="code" selectable>
                 {run.output.trim() || "(empty)"}
               </ThemedText>
+              <ThemedText type="smallBold">
+                {parsedLabel(run.parsed)}
+              </ThemedText>
               <ThemedText type="small" themeColor="textSecondary" selectable>
                 {`${Backends[run.backend].label} · ${run.source} · ${run.finish}\n` +
-                  `total ${seconds(run.totalMs)} = prepare ${seconds(run.prepareMs)}` +
-                  ` + prefill ${seconds(run.prefillMs)} + decode ${seconds(run.decodeMs)}` +
-                  ` (${run.tokens} tokens)`}
+                  (run.backend === "app"
+                    ? `total ${seconds(run.totalMs)}, including loading the model`
+                    : `total ${seconds(run.totalMs)} = prepare ${seconds(run.prepareMs)}` +
+                      ` + prefill ${seconds(run.prefillMs)} + decode ${seconds(run.decodeMs)}` +
+                      ` (${run.tokens} tokens)`)}
               </ThemedText>
             </ThemedView>
           ))}
@@ -579,6 +657,17 @@ function modelStatus(model: ModelState): string {
       return `Files ready in ${seconds(model.downloadMs)} (near zero when cached). Loaded in ${seconds(model.loadMs)}.`;
     case "error":
       return `Error: ${model.message}`;
+  }
+}
+
+function parsedLabel(parsed: ParsedDate): string {
+  switch (parsed.kind) {
+    case "found":
+      return `App would offer: ${parsed.date}`;
+    case "ambiguous":
+      return `App would ask: ${parsed.options[0]} or ${parsed.options[1]}`;
+    case "none":
+      return "App would say: no date found";
   }
 }
 
