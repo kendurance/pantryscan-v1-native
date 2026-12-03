@@ -13,7 +13,7 @@ import { parseResponse } from "./parse-response";
 import { prepareImage, type CropFraction } from "./prepare-image";
 import { markReadEnded, markReadStarted } from "./sentinel";
 import { ExpiryPrompt, MaxReplyTokens } from "./prompt";
-import type { DateOrder, ReadResult, SmartDateModelId } from "./types";
+import type { DateOrder, ReadResult } from "./types";
 
 /** Loading the model into memory (D5). */
 export const DefaultLoadTimeoutMs = 30_000;
@@ -26,7 +26,6 @@ export const DefaultReadTimeoutMs = 20_000;
 const StopGraceMs = 5_000;
 
 export type ReadOptions = {
-  modelId: SmartDateModelId;
   /** The camera frame, as fractions of the photo. Omit to send it whole. */
   crop?: CropFraction;
   /** Aborts the read: Retake, or the capture screen closing. */
@@ -66,7 +65,7 @@ export function isReadingExpiryDate(): boolean {
  */
 export async function readExpiryDate(
   imageUri: string,
-  options: ReadOptions,
+  options: ReadOptions = {},
 ): Promise<ReadResult> {
   if (busy) return { kind: "error", reason: "busy" };
   busy = true;
@@ -82,7 +81,7 @@ export async function readExpiryDate(
     const { signal } = options;
     if (signal?.aborted) return { kind: "error", reason: "cancelled" };
 
-    if (!(await isModelDownloaded(options.modelId))) {
+    if (!(await isModelDownloaded())) {
       return { kind: "error", reason: "model-missing" };
     }
 
@@ -91,10 +90,10 @@ export async function readExpiryDate(
     if (signal?.aborted) return { kind: "error", reason: "cancelled" };
 
     // A cache hit: the files were just checked, so this returns their paths.
-    const files = await download(modelConfig(options.modelId));
+    const files = await download(modelConfig());
 
     // From here the model uses real memory: a kill now counts (D6).
-    markReadStarted(options.modelId);
+    markReadStarted();
     sentinelOutcome = "other";
 
     const loadStart = Date.now();

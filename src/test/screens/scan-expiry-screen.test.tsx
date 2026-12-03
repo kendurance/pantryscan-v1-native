@@ -84,7 +84,7 @@ describe("ScanExpiryFlow", () => {
 
     expect(readExpiryDate).toHaveBeenCalledWith(
       "file:///photo.jpg",
-      expect.objectContaining({ modelId: "standard", crop: FrameCrop }),
+      expect.objectContaining({ crop: FrameCrop }),
     );
     expect(deleteFile).toHaveBeenCalledWith("file:///photo.jpg");
     // The cropped copy stays while it is shown.
@@ -260,10 +260,7 @@ describe("ScanExpiryFlow", () => {
       await fireEvent.press(await screen.findByText("Download"));
 
       expect(await screen.findByText("Take photo")).toBeTruthy();
-      expect(downloadModelFiles).toHaveBeenCalledWith(
-        "standard",
-        expect.anything(),
-      );
+      expect(downloadModelFiles).toHaveBeenCalledWith(expect.anything());
     });
 
     it("warns on mobile data", async () => {

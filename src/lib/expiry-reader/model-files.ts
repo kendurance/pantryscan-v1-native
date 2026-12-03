@@ -3,25 +3,19 @@ import RNBlobUtil from "react-native-blob-util";
 import { download, models, type LLMModel } from "react-native-executorch";
 
 import { cachedFileName } from "./model-cache-path";
-import type { SmartDateModelId } from "./types";
 
 /**
- * The library's model build for each tier. Always the CPU (XNNPACK) build:
- * on Android, `DEFAULT` picks Vulkan, whose output was gibberish on both the
+ * The library's build of the model. Always the CPU (XNNPACK) build: on
+ * Android, `DEFAULT` picks Vulkan, whose output was gibberish on both the
  * emulator and a Pixel 11 in Phase 0.
  */
-const Configs: Record<SmartDateModelId, LLMModel> = {
-  standard: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
-  enhanced: models.llm.LFM2_5_VL_1_6B.XNNPACK_8DA4W,
-};
-
-const ModelIds = Object.keys(Configs) as SmartDateModelId[];
+const Config: LLMModel = models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W;
 
 /** How long a size lookup may take before the size counts as unknown. */
 const SizeLookupTimeoutMs = 15_000;
 
-export function modelConfig(id: SmartDateModelId): LLMModel {
-  return Configs[id];
+export function modelConfig(): LLMModel {
+  return Config;
 }
 
 /**
@@ -39,8 +33,8 @@ function cacheFolder(): string {
 }
 
 /** The files a model needs: the weights, the tokenizer, and its config. */
-function remoteUrls(id: SmartDateModelId): string[] {
-  const { modelPath, tokenizerPath, tokenizerConfigPath } = Configs[id];
+function remoteUrls(): string[] {
+  const { modelPath, tokenizerPath, tokenizerConfigPath } = Config;
   return [modelPath, tokenizerPath, tokenizerConfigPath];
 }
 
@@ -48,11 +42,9 @@ function remoteUrls(id: SmartDateModelId): string[] {
  * A model's files on disk: each finished file, and the `.partial` file the
  * library stages a download in until it is complete.
  */
-function localPaths(
-  id: SmartDateModelId,
-): { final: string; partial: string }[] {
+function localPaths(): { final: string; partial: string }[] {
   const folder = cacheFolder();
-  return remoteUrls(id).map((url) => {
+  return remoteUrls().map((url) => {
     const final = `${folder}/${cachedFileName(url)}`;
     return { final, partial: `${final}.partial` };
   });
@@ -85,19 +77,17 @@ async function unlinkQuietly(path: string): Promise<void> {
  * start fetching a missing file, and nothing may download without the user's
  * consent (D2).
  */
-export async function isModelDownloaded(
-  id: SmartDateModelId,
-): Promise<boolean> {
+export async function isModelDownloaded(): Promise<boolean> {
   const present = await Promise.all(
-    localPaths(id).map(({ final }) => RNBlobUtil.fs.exists(final)),
+    localPaths().map(({ final }) => RNBlobUtil.fs.exists(final)),
   );
   return present.every(Boolean);
 }
 
 /** Bytes the model takes on disk, half-finished downloads included. */
-export async function modelBytesOnDisk(id: SmartDateModelId): Promise<number> {
+export async function modelBytesOnDisk(): Promise<number> {
   const sizes = await Promise.all(
-    localPaths(id).flatMap(({ final, partial }) => [
+    localPaths().flatMap(({ final, partial }) => [
       sizeOf(final),
       sizeOf(partial),
     ]),
@@ -105,24 +95,13 @@ export async function modelBytesOnDisk(id: SmartDateModelId): Promise<number> {
   return sizes.reduce((sum, size) => sum + size, 0);
 }
 
-/**
- * Deletes a model's files, half-finished downloads included. A file the
- * other model also uses is kept (none is shared in 0.11, but a library update
- * could change that).
- */
-export async function deleteModelFiles(id: SmartDateModelId): Promise<void> {
-  const others = new Set(
-    ModelIds.filter((other) => other !== id).flatMap((other) =>
-      localPaths(other).map(({ final }) => final),
-    ),
-  );
+/** Deletes the model's files, half-finished downloads included. */
+export async function deleteModelFiles(): Promise<void> {
   await Promise.all(
-    localPaths(id)
-      .filter(({ final }) => !others.has(final))
-      .flatMap(({ final, partial }) => [
-        unlinkQuietly(final),
-        unlinkQuietly(partial),
-      ]),
+    localPaths().flatMap(({ final, partial }) => [
+      unlinkQuietly(final),
+      unlinkQuietly(partial),
+    ]),
   );
 }
 
@@ -172,10 +151,8 @@ export async function freeBytes(): Promise<number | null> {
  * (Hugging Face's size of the real file behind its CDN redirect), else
  * `content-length`.
  */
-export async function getDownloadSize(
-  id: SmartDateModelId,
-): Promise<number | null> {
-  const sizes = await Promise.all(remoteUrls(id).map(remoteSize));
+export async function getDownloadSize(): Promise<number | null> {
+  const sizes = await Promise.all(remoteUrls().map(remoteSize));
   return sizes.every((size) => size > 0)
     ? sizes.reduce((sum, size) => sum + size, 0)
     : null;
@@ -210,9 +187,9 @@ async function remoteSize(url: string): Promise<number> {
  * The only place in the app that downloads a model; callers must have the
  * user's consent first (D2).
  */
-export async function downloadModelFiles(
-  id: SmartDateModelId,
-  options: { onProgress?: (progress: number) => void; signal?: AbortSignal },
-): Promise<void> {
-  await download(Configs[id], options);
+export async function downloadModelFiles(options: {
+  onProgress?: (progress: number) => void;
+  signal?: AbortSignal;
+}): Promise<void> {
+  await download(Config, options);
 }

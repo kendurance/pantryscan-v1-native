@@ -6,7 +6,6 @@ import {
   type PantrySortDirection,
   type PantrySortField,
 } from "@/db/pantry";
-import type { SmartDateModelId } from "@/lib/expiry-reader/types";
 import { preferencesStorage } from "@/lib/preferences-storage";
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -32,8 +31,6 @@ export type Preferences = {
    * downloads until the user agrees to the download prompt.
    */
   smartDateReading: boolean;
-  /** Which model reads dates (D1). Changed only by a committed switch (D3). */
-  smartDateModel: SmartDateModelId;
 };
 
 /** The lead times offered in Settings. */
@@ -49,7 +46,6 @@ export const DefaultPreferences: Preferences = {
   scanHaptics: true,
   undoRemove: true,
   smartDateReading: true,
-  smartDateModel: "standard",
 };
 
 const StorageKey = "preferences";
@@ -73,7 +69,6 @@ const SortFields: readonly PantrySortField[] = [
   "added",
 ];
 const SortDirections: readonly PantrySortDirection[] = ["asc", "desc"];
-const SmartDateModelIds: readonly SmartDateModelId[] = ["standard", "enhanced"];
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -118,7 +113,6 @@ export function parsePreferences(raw: string | null): Preferences {
     scanHaptics,
     undoRemove,
     smartDateReading,
-    smartDateModel,
   } = stored;
 
   return {
@@ -155,11 +149,6 @@ export function parsePreferences(raw: string | null): Preferences {
       smartDateReading,
       DefaultPreferences.smartDateReading,
     ),
-    smartDateModel: SmartDateModelIds.includes(
-      smartDateModel as SmartDateModelId,
-    )
-      ? (smartDateModel as SmartDateModelId)
-      : DefaultPreferences.smartDateModel,
   };
 }
 

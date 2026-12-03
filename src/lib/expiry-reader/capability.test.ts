@@ -12,18 +12,14 @@ const pixel: DeviceInfo = {
 };
 
 describe("getSmartDateSupport", () => {
-  it("offers both models on the Pixel 11", () => {
-    expect(getSmartDateSupport(pixel)).toEqual({
-      supported: true,
-      allowedModels: ["standard", "enhanced"],
-    });
+  it("supports the Pixel 11", () => {
+    expect(getSmartDateSupport(pixel)).toEqual({ supported: true });
   });
 
   it("never supports web", () => {
     expect(getSmartDateSupport({ ...pixel, os: "web" })).toMatchObject({
       supported: false,
       reason: "platform",
-      allowedModels: [],
     });
   });
 
@@ -79,27 +75,16 @@ describe("getSmartDateSupport", () => {
     const withMemory = (bytes: number | null) =>
       getSmartDateSupport({ ...pixel, totalMemory: bytes });
 
-    it("offers Standard to a 4 GB phone, which reports about 3.6 GB", () => {
-      expect(withMemory(3.6 * GB)).toEqual({
-        supported: true,
-        allowedModels: ["standard"],
-      });
+    it("supports a 4 GB phone, which reports about 3.6 GB", () => {
+      expect(withMemory(3.6 * GB)).toEqual({ supported: true });
     });
 
-    it("draws the Standard line at 3.5 GB", () => {
-      expect(withMemory(3.5 * GB).allowedModels).toEqual(["standard"]);
+    it("draws the line at 3.5 GB", () => {
+      expect(withMemory(3.5 * GB)).toEqual({ supported: true });
       expect(withMemory(3.5 * GB - 1)).toMatchObject({
         supported: false,
         reason: "memory",
       });
-    });
-
-    it("draws the Enhanced line at 5.5 GB", () => {
-      expect(withMemory(5.5 * GB - 1).allowedModels).toEqual(["standard"]);
-      expect(withMemory(5.5 * GB).allowedModels).toEqual([
-        "standard",
-        "enhanced",
-      ]);
     });
 
     it("treats unknown memory as too little", () => {

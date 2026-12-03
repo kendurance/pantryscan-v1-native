@@ -108,7 +108,6 @@ describe("parsePreferences", () => {
       scanHaptics: false,
       undoRemove: false,
       smartDateReading: false,
-      smartDateModel: "enhanced" as const,
     };
     expect(parsePreferences(serializePreferences(preferences))).toEqual(
       preferences,
@@ -116,39 +115,36 @@ describe("parsePreferences", () => {
   });
 
   describe("smart date reading", () => {
-    it("is on, with the Standard model, by default (D1, D2)", () => {
+    it("is on by default (D2)", () => {
       expect(DefaultPreferences.smartDateReading).toBe(true);
-      expect(DefaultPreferences.smartDateModel).toBe("standard");
     });
 
-    it("reads valid stored values", () => {
+    it("reads a valid stored value", () => {
+      expect(parsePreferences(stored({ smartDateReading: false }))).toEqual({
+        ...DefaultPreferences,
+        smartDateReading: false,
+      });
+    });
+
+    it("defaults for a value saved before it existed (v1.1)", () => {
+      const parsed = parsePreferences(stored({ theme: "dark" }));
+      expect(parsed.smartDateReading).toBe(true);
+    });
+
+    it("ignores the model choice stored by development builds", () => {
       expect(
         parsePreferences(
           stored({ smartDateReading: false, smartDateModel: "enhanced" }),
         ),
-      ).toEqual({
-        ...DefaultPreferences,
-        smartDateReading: false,
-        smartDateModel: "enhanced",
-      });
+      ).toEqual({ ...DefaultPreferences, smartDateReading: false });
     });
 
-    it("defaults both for a value saved before they existed (v1.1)", () => {
-      const parsed = parsePreferences(stored({ theme: "dark" }));
-      expect(parsed.smartDateReading).toBe(true);
-      expect(parsed.smartDateModel).toBe("standard");
-    });
-
-    it.each([
-      [{ smartDateReading: "yes" }],
-      [{ smartDateReading: 1 }],
-      [{ smartDateModel: "huge" }],
-      [{ smartDateModel: null }],
-    ])("rejects an invalid value %p", (value) => {
-      const parsed = parsePreferences(stored(value));
-      expect(parsed.smartDateReading).toBe(true);
-      expect(parsed.smartDateModel).toBe("standard");
-    });
+    it.each([[{ smartDateReading: "yes" }], [{ smartDateReading: 1 }]])(
+      "rejects an invalid value %p",
+      (value) => {
+        expect(parsePreferences(stored(value)).smartDateReading).toBe(true);
+      },
+    );
   });
 
   it("reads the newer fields: sort, scan feedback, and undo", () => {

@@ -6,7 +6,6 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
-import { usePreferences } from "@/hooks/use-preferences";
 import { isModelDownloaded } from "@/lib/expiry-reader/model-files";
 import {
   isReadingExpiryDate,
@@ -51,21 +50,19 @@ type ScanExpiryFlowProps = {
  * the confirm step shows is deleted on Retake and when the screen closes.
  */
 export function ScanExpiryFlow({ onClose }: ScanExpiryFlowProps) {
-  const { preferences } = usePreferences();
-  const modelId = preferences.smartDateModel;
   const [stage, setStage] = useState<Stage>({ kind: "checking" });
   const readRef = useRef<AbortController | null>(null);
   const shownImageRef = useRef<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    void isModelDownloaded(modelId).then((ready) => {
+    void isModelDownloaded().then((ready) => {
       if (current) setStage({ kind: ready ? "camera" : "consent" });
     });
     return () => {
       current = false;
     };
-  }, [modelId]);
+  }, []);
 
   // Closing the screen (back gesture included) stops a read and cleans up.
   useEffect(
@@ -85,7 +82,6 @@ export function ScanExpiryFlow({ onClose }: ScanExpiryFlowProps) {
       // A read stopped by Retake may still be winding down.
       await waitForReader(controller.signal);
       result = await readExpiryDate(photoUri, {
-        modelId,
         crop: FrameCrop,
         signal: controller.signal,
       });
@@ -119,7 +115,6 @@ export function ScanExpiryFlow({ onClose }: ScanExpiryFlowProps) {
       {stage.kind === "checking" && <ActivityIndicator />}
       {stage.kind === "consent" && (
         <ScanDateConsent
-          modelId={modelId}
           onReady={() => setStage({ kind: "camera" })}
           onDecline={() => onClose()}
         />

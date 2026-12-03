@@ -47,34 +47,32 @@ function readsIn(readMs: number, date = SampleLabelDate) {
 }
 
 describe("runModelTest", () => {
-  it("reads the bundled sample with the chosen model", async () => {
+  it("reads the bundled sample", async () => {
     readsIn(3_000);
 
-    const result = await runModelTest("enhanced");
+    const result = await runModelTest();
 
     expect(Asset.loadAsync).toHaveBeenCalled();
     expect(readExpiryDate).toHaveBeenCalledWith(
       "file:///bundle/sample-label.jpg",
-      { modelId: "enhanced" },
     );
     expect(result).toMatchObject({ ok: true, slow: false, readMs: 3_000 });
     // The cropped copy is not needed after a test.
     expect(deleteFile).toHaveBeenCalledWith("file:///c.jpg");
   });
 
-  it("saves the result per model", async () => {
+  it("saves the result", async () => {
     readsIn(3_000);
 
-    await runModelTest("standard");
+    await runModelTest();
 
-    expect(getHealth().testRuns.standard).toMatchObject({ ok: true });
-    expect(getHealth().testRuns.enhanced).toBeUndefined();
+    expect(getHealth().testRun).toEqual({ ms: expect.any(Number), ok: true });
   });
 
   it("calls a reply over half the read timeout slow", async () => {
     readsIn(10_001);
 
-    await expect(runModelTest("enhanced")).resolves.toMatchObject({
+    await expect(runModelTest()).resolves.toMatchObject({
       ok: true,
       slow: true,
     });
@@ -83,7 +81,7 @@ describe("runModelTest", () => {
   it("notes a wrong date without calling it slow", async () => {
     readsIn(3_000, "2028-09-08");
 
-    await expect(runModelTest("enhanced")).resolves.toMatchObject({
+    await expect(runModelTest()).resolves.toMatchObject({
       ok: false,
       slow: false,
     });
@@ -94,7 +92,7 @@ describe("runModelTest", () => {
       .mocked(readExpiryDate)
       .mockResolvedValue({ kind: "error", reason: "timeout" });
 
-    await expect(runModelTest("enhanced")).resolves.toMatchObject({
+    await expect(runModelTest()).resolves.toMatchObject({
       ok: false,
       slow: true,
       readMs: null,

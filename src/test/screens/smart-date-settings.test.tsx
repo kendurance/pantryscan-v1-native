@@ -6,7 +6,7 @@ import {
 } from "@testing-library/react-native";
 
 import { SmartDateSettings } from "@/components/smart-date-settings";
-import { useSmartDateModels } from "@/hooks/use-smart-date-models";
+import { useSmartDateModel } from "@/hooks/use-smart-date-model";
 import { getSmartDateSupport } from "@/lib/expiry-reader/capability";
 import { resetHealthForTests, updateHealth } from "@/lib/expiry-reader/health";
 import type { ModelState, ModelStatus } from "@/lib/expiry-reader/model-store";
@@ -16,8 +16,8 @@ import { getPreferences, resetPreferencesForTests } from "@/lib/preferences";
 import { preferencesStorage } from "@/lib/preferences-storage";
 import { toast } from "@/lib/toast";
 
-jest.mock("@/hooks/use-smart-date-models", () => ({
-  useSmartDateModels: jest.fn(),
+jest.mock("@/hooks/use-smart-date-model", () => ({
+  useSmartDateModel: jest.fn(),
 }));
 jest.mock("@/lib/expiry-reader/capability", () => ({
   getSmartDateSupport: jest.fn(),
@@ -37,32 +37,21 @@ const MB = 1024 ** 2;
 
 /** The actions the section calls, as mocks. */
 const actions = {
-  getDownloadSize: jest.fn(async () => 2_400 * MB),
+  getDownloadSize: jest.fn(async () => 612 * MB),
   checkSpace: jest.fn(),
   download: jest.fn(),
   cancelDownload: jest.fn(async () => {}),
   deleteModel: jest.fn(async () => {}),
   deleteAll: jest.fn(async () => {}),
-  beginSwitch: jest.fn(),
-  commitSwitch: jest.fn(async () => true),
-  rollbackSwitch: jest.fn(async () => {}),
 };
 
-function modelsAre(
-  statuses: Partial<Record<"standard" | "enhanced", ModelStatus>>,
-  rest: Partial<ModelState> = {},
-) {
-  jest.mocked(useSmartDateModels).mockReturnValue({
-    statuses: {
-      standard: { kind: "not-downloaded" },
-      enhanced: { kind: "not-downloaded" },
-      ...statuses,
-    },
+function modelIs(status: ModelStatus, rest: Partial<ModelState> = {}) {
+  jest.mocked(useSmartDateModel).mockReturnValue({
+    status,
     totalBytesOnDisk: 0,
-    pendingSwitch: null,
     ...rest,
     ...actions,
-  } as ReturnType<typeof useSmartDateModels>);
+  });
 }
 
 beforeEach(() => {
@@ -70,16 +59,8 @@ beforeEach(() => {
   (preferencesStorage as unknown as { clear: () => void }).clear();
   resetPreferencesForTests();
   resetHealthForTests();
-  jest.mocked(getSmartDateSupport).mockReturnValue({
-    supported: true,
-    allowedModels: ["standard", "enhanced"],
-  });
-  modelsAre(
-    { standard: { kind: "ready", bytes: 612 * MB } },
-    {
-      totalBytesOnDisk: 612 * MB,
-    },
-  );
+  jest.mocked(getSmartDateSupport).mockReturnValue({ supported: true });
+  modelIs({ kind: "ready", bytes: 612 * MB }, { totalBytesOnDisk: 612 * MB });
 });
 
 describe("SmartDateSettings", () => {
@@ -87,7 +68,6 @@ describe("SmartDateSettings", () => {
     jest.mocked(getSmartDateSupport).mockReturnValue({
       supported: false,
       reason: "memory",
-      allowedModels: [],
     });
     await render(<SmartDateSettings />);
 
@@ -99,36 +79,21 @@ describe("SmartDateSettings", () => {
     expect(screen.queryByText("Test on this phone")).toBeNull();
   });
 
-  it("shows each model's status and the storage used", async () => {
+  it("shows the model's status and the storage used", async () => {
     await render(<SmartDateSettings />);
 
-    expect(screen.getByText("Standard: Ready (612 MB)")).toBeTruthy();
-    expect(screen.getByText("Enhanced: Not downloaded")).toBeTruthy();
+    expect(screen.getByText("Model: Ready (612 MB)")).toBeTruthy();
     expect(screen.getByText("AI models are using 612 MB")).toBeTruthy();
+    expect(screen.queryByText("Download model")).toBeNull();
   });
 
   it("shows download progress with a way to cancel", async () => {
-    modelsAre({ enhanced: { kind: "downloading", progress: 0.42 } });
+    modelIs({ kind: "downloading", progress: 0.42 });
     await render(<SmartDateSettings />);
 
-    expect(screen.getByText("Enhanced: Downloading 42%")).toBeTruthy();
+    expect(screen.getByText("Model: Downloading 42%")).toBeTruthy();
     await fireEvent.press(screen.getByText("Cancel download"));
-    expect(actions.cancelDownload).toHaveBeenCalledWith("enhanced");
-  });
-
-  it("disables a model the phone lacks memory for, with the reason", async () => {
-    jest.mocked(getSmartDateSupport).mockReturnValue({
-      supported: true,
-      allowedModels: ["standard"],
-    });
-    await render(<SmartDateSettings />);
-
-    expect(
-      screen.getByText("Enhanced: needs more memory than this phone has"),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Enhanced" }).props.accessibilityState,
-    ).toMatchObject({ disabled: true });
+    expect(actions.cancelDownload).toHaveBeenCalled();
   });
 
   describe("turning it off", () => {
@@ -149,9 +114,7 @@ describe("SmartDateSettings", () => {
           cancelLabel: "Keep",
         }),
       );
-      await waitFor(() =>
-        expect(actions.deleteModel).toHaveBeenCalledWith("standard"),
-      );
+      await waitFor(() => expect(actions.deleteModel).toHaveBeenCalled());
     });
 
     it("keeps the model when the user says Keep", async () => {
@@ -169,7 +132,7 @@ describe("SmartDateSettings", () => {
     });
 
     it("does not ask when nothing is downloaded", async () => {
-      modelsAre({});
+      modelIs({ kind: "not-downloaded" });
       await render(<SmartDateSettings />);
 
       await fireEvent(
@@ -182,96 +145,7 @@ describe("SmartDateSettings", () => {
     });
   });
 
-  describe("switching to Enhanced (D3)", () => {
-    beforeEach(() => {
-      jest.mocked(confirm).mockResolvedValue(true);
-      actions.beginSwitch.mockResolvedValue({ kind: "downloaded" });
-      updateHealth({ pendingSwitch: { from: "standard", to: "enhanced" } });
-    });
-
-    it("asks first, with the exact size", async () => {
-      jest.mocked(confirm).mockResolvedValue(false);
-      await render(<SmartDateSettings />);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Enhanced" }));
-
-      await waitFor(() =>
-        expect(confirm).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title: "Switch to Enhanced?",
-            message: expect.stringContaining("downloads 2.3 GB"),
-          }),
-        ),
-      );
-      expect(actions.beginSwitch).not.toHaveBeenCalled();
-    });
-
-    it("keeps Enhanced when the test is quick", async () => {
-      jest
-        .mocked(runModelTest)
-        .mockResolvedValue({ ms: 6_000, readMs: 4_500, ok: true, slow: false });
-      await render(<SmartDateSettings />);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Enhanced" }));
-
-      await waitFor(() => expect(actions.commitSwitch).toHaveBeenCalled());
-      expect(runModelTest).toHaveBeenCalledWith("enhanced");
-      expect(toast.success).toHaveBeenCalledWith("Now using Enhanced");
-    });
-
-    it("waits for the user when the test is slow", async () => {
-      jest.mocked(runModelTest).mockResolvedValue({
-        ms: 14_000,
-        readMs: 12_000,
-        ok: true,
-        slow: true,
-      });
-      await render(<SmartDateSettings />);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Enhanced" }));
-
-      await waitFor(() => expect(runModelTest).toHaveBeenCalled());
-      expect(actions.commitSwitch).not.toHaveBeenCalled();
-    });
-
-    it("reports no space without switching", async () => {
-      actions.beginSwitch.mockResolvedValue({
-        kind: "no-space",
-        neededBytes: 2_700 * MB,
-        freeBytes: 1_000 * MB,
-      });
-      await render(<SmartDateSettings />);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Enhanced" }));
-
-      await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(
-          "Not enough space",
-          "It needs 2.6 GB free.",
-        ),
-      );
-      expect(runModelTest).not.toHaveBeenCalled();
-    });
-  });
-
-  it("asks to keep or go back on a switch waiting for a decision", async () => {
-    modelsAre(
-      {
-        standard: { kind: "ready", bytes: 612 * MB },
-        enhanced: { kind: "ready", bytes: 2_400 * MB },
-      },
-      { pendingSwitch: { from: "standard", to: "enhanced" } },
-    );
-    await render(<SmartDateSettings />);
-
-    expect(
-      screen.getByText("Enhanced is downloaded. Keep it, or stay on Standard?"),
-    ).toBeTruthy();
-    await fireEvent.press(screen.getByText("Stay on Standard"));
-    expect(actions.rollbackSwitch).toHaveBeenCalled();
-  });
-
-  it("tests the current model and shows the time", async () => {
+  it("tests the model and shows the time", async () => {
     jest
       .mocked(runModelTest)
       .mockResolvedValue({ ms: 3_240, readMs: 2_000, ok: true, slow: false });
@@ -280,7 +154,14 @@ describe("SmartDateSettings", () => {
     await fireEvent.press(screen.getByText("Test on this phone"));
 
     expect(await screen.findByText("Read in 3.2 s.")).toBeTruthy();
-    expect(runModelTest).toHaveBeenCalledWith("standard");
+    expect(runModelTest).toHaveBeenCalled();
+  });
+
+  it("shows the last saved test", async () => {
+    updateHealth({ testRun: { ms: 4_100, ok: true } });
+    await render(<SmartDateSettings />);
+
+    expect(screen.getByText("Last test: Read in 4.1 s.")).toBeTruthy();
   });
 
   it("shows the last scan's timings", async () => {
@@ -292,7 +173,7 @@ describe("SmartDateSettings", () => {
     ).toBeTruthy();
   });
 
-  it("suggests a change after repeated slow reads", async () => {
+  it("suggests turning it off after repeated slow reads", async () => {
     updateHealth({ consecutiveSlow: 3 });
     await render(<SmartDateSettings />);
 
@@ -303,9 +184,9 @@ describe("SmartDateSettings", () => {
     ).toBeTruthy();
   });
 
-  describe("downloading the selected model from Settings", () => {
+  describe("downloading the model from Settings", () => {
     beforeEach(() => {
-      modelsAre({});
+      modelIs({ kind: "not-downloaded" });
       actions.checkSpace.mockResolvedValue({
         ok: true,
         neededBytes: 1,
@@ -314,26 +195,24 @@ describe("SmartDateSettings", () => {
       actions.download.mockResolvedValue({ kind: "done" });
     });
 
-    it("offers it only when the selected model is missing", async () => {
+    it("offers it when the model is missing", async () => {
       await render(<SmartDateSettings />);
-      expect(screen.getByText("Download Standard")).toBeTruthy();
-
-      modelsAre({ standard: { kind: "ready", bytes: 612 * MB } });
-      await render(<SmartDateSettings />);
-      expect(screen.queryByText("Download Standard")).toBeNull();
+      expect(screen.getByText("Model: Not downloaded")).toBeTruthy();
+      expect(screen.getByText("Download model")).toBeTruthy();
     });
 
     it("asks with the size, then downloads", async () => {
       jest.mocked(confirm).mockResolvedValue(true);
       await render(<SmartDateSettings />);
 
-      await fireEvent.press(screen.getByText("Download Standard"));
+      await fireEvent.press(screen.getByText("Download model"));
 
-      await waitFor(() =>
-        expect(actions.download).toHaveBeenCalledWith("standard"),
-      );
+      await waitFor(() => expect(actions.download).toHaveBeenCalled());
       expect(confirm).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Download Standard?" }),
+        expect.objectContaining({
+          title: "Download the model?",
+          message: expect.stringContaining("downloads 612 MB"),
+        }),
       );
     });
 
@@ -341,20 +220,31 @@ describe("SmartDateSettings", () => {
       jest.mocked(confirm).mockResolvedValue(false);
       await render(<SmartDateSettings />);
 
-      await fireEvent.press(screen.getByText("Download Standard"));
+      await fireEvent.press(screen.getByText("Download model"));
 
       await waitFor(() => expect(confirm).toHaveBeenCalled());
       expect(actions.download).not.toHaveBeenCalled();
     });
-  });
 
-  it("does not download again when the selected model is tapped", async () => {
-    await render(<SmartDateSettings />);
+    it("reports no space without downloading", async () => {
+      jest.mocked(confirm).mockResolvedValue(true);
+      actions.checkSpace.mockResolvedValue({
+        ok: false,
+        neededBytes: 900 * MB,
+        freeBytes: 100 * MB,
+      });
+      await render(<SmartDateSettings />);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Standard" }));
+      await fireEvent.press(screen.getByText("Download model"));
 
-    expect(confirm).not.toHaveBeenCalled();
-    expect(actions.beginSwitch).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "Not enough space",
+          "It needs 900 MB free.",
+        ),
+      );
+      expect(actions.download).not.toHaveBeenCalled();
+    });
   });
 
   it("deletes all models after confirming", async () => {

@@ -5,14 +5,12 @@ import { StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
-import { useSmartDateModels } from "@/hooks/use-smart-date-models";
-import { SmartDateModels } from "@/lib/expiry-reader/models";
-import type { SmartDateModelId } from "@/lib/expiry-reader/types";
+import { useSmartDateModel } from "@/hooks/use-smart-date-model";
+import { SmartDateModel } from "@/lib/expiry-reader/models";
 
 import { formatBytes } from "./format";
 
 type ScanDateConsentProps = {
-  modelId: SmartDateModelId;
   /** The model is on disk: go on to the camera. */
   onReady: () => void;
   /** "Not now": close without downloading. */
@@ -24,32 +22,28 @@ type ScanDateConsentProps = {
  * the user tapping Download here. Shows the exact size from the server (the
  * rough size until it answers), and warns on mobile data.
  */
-export function ScanDateConsent({
-  modelId,
-  onReady,
-  onDecline,
-}: ScanDateConsentProps) {
-  const models = useSmartDateModels();
+export function ScanDateConsent({ onReady, onDecline }: ScanDateConsentProps) {
+  const models = useSmartDateModel();
   const network = useNetInfo();
   const [size, setSize] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const status = models.statuses[modelId];
+  const { status } = models;
   const downloading = status.kind === "downloading";
 
   const { getDownloadSize } = models;
   useEffect(() => {
     let current = true;
-    void getDownloadSize(modelId).then((bytes) => {
+    void getDownloadSize().then((bytes) => {
       if (current) setSize(bytes);
     });
     return () => {
       current = false;
     };
-  }, [getDownloadSize, modelId]);
+  }, [getDownloadSize]);
 
   const download = async () => {
     setProblem(null);
-    const space = await models.checkSpace(modelId);
+    const space = await models.checkSpace();
     if (!space.ok) {
       setProblem(
         `Not enough free space. It needs ${formatBytes(space.neededBytes)}` +
@@ -59,15 +53,14 @@ export function ScanDateConsent({
       );
       return;
     }
-    const outcome = await models.download(modelId);
+    const outcome = await models.download();
     if (outcome.kind === "done") onReady();
     else if (outcome.kind === "failed") {
       setProblem("The download stopped. Check your connection and try again.");
     }
   };
 
-  const sizeText =
-    size === null ? SmartDateModels[modelId].sizeLabel : formatBytes(size);
+  const sizeText = size === null ? SmartDateModel.sizeLabel : formatBytes(size);
 
   return (
     <View style={styles.container}>
@@ -97,7 +90,7 @@ export function ScanDateConsent({
           label="Not now"
           onPress={() => {
             // Stopping keeps the bytes so far; the next download resumes.
-            if (downloading) void models.cancelDownload(modelId);
+            if (downloading) void models.cancelDownload();
             onDecline();
           }}
         />

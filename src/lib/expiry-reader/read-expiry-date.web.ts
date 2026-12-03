@@ -1,5 +1,5 @@
 import type { CropFraction } from "./prepare-image";
-import type { DateOrder, ReadResult, SmartDateModelId } from "./types";
+import type { DateOrder, ReadResult } from "./types";
 
 /*
  * Web stand-in for read-expiry-date.ts: smart date reading is never offered
@@ -10,7 +10,6 @@ export const DefaultLoadTimeoutMs = 30_000;
 export const DefaultReadTimeoutMs = 20_000;
 
 export type ReadOptions = {
-  modelId: SmartDateModelId;
   crop?: CropFraction;
   signal?: AbortSignal;
   loadTimeoutMs?: number;
@@ -25,7 +24,7 @@ export function isReadingExpiryDate(): boolean {
 
 export async function readExpiryDate(
   _imageUri: string,
-  _options: ReadOptions,
+  _options: ReadOptions = {},
 ): Promise<ReadResult> {
   return { kind: "error", reason: "unavailable" };
 }

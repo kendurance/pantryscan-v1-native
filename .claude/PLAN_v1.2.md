@@ -195,6 +195,7 @@ As built (2026-12-03):
 - `model-store.ts` holds the statuses (`checking` is added until the disk has been read) and the transaction. Free space must cover the remaining bytes plus 300 MB headroom; if the server does not report a size, the registry's `approxBytes` is used. A failed or cancelled switch download rolls back by itself. `beginSwitch` first settles a leftover switch for a different target the same way launch recovery does, so it never deletes the model in use. `commitSwitch` refuses until `to` is fully downloaded, and it resets `consecutiveUnfinished` (D6).
 - `recoverSwitch()` runs from `initOnDeviceAi()` at launch (native only).
 - `src/hooks/use-smart-date-models.ts` wraps it all, and it re-reads the disk when a screen using it mounts.
+- Removed in Phase 6.5 (D12): the switch transaction, `recoverSwitch` at launch, `pendingSwitch`, `smartDateModel`, and the shared-file guard in `deleteModelFiles`. The store now holds one `status`, and the hook is `use-smart-date-model.ts`.
 - The backup plugin is `plugins/with-model-backup-exclusion.js`. It needs a native rebuild before the Pixel check.
 
 ---
@@ -271,6 +272,7 @@ As built (2026-12-03):
 - **Step-down:** Enhanced to Standard also deletes the Enhanced files (only one model is kept, D3). Standard to off keeps the Standard files, so turning the feature back on needs no download. The notice is stored in the health record and shown once as an alert by `useSmartDateNotice` in the root layout.
 - **Slow reads:** `shouldSuggestChange()` is true after 3 timeouts in a row. The Settings line that uses it is Phase 5.
 - **Footprint rules hold:** the model loads only for a read (the scan screen and the Labs tool) and is freed after it; the image is cropped to the frame and downscaled to 512 px; output is capped at 96 tokens; one read runs at a time (`busy`, including wind-down).
+- Removed in Phase 6.5 (D12): the Enhanced to Standard step-down and the `commitSwitch` counter reset. The step-down is Standard to off only, and the mark no longer records a model id.
 - **Development aids:** a log line `[smart-date] read started` in development builds, and a "Turn it back on" button in the Labs Model storage panel until the Settings toggle exists.
 
 ---
@@ -302,6 +304,7 @@ As built (2026-12-03):
 - **Low memory:** `Chip` gained `disabled`, used for Enhanced on phones below its memory minimum, with the reason in the model's status line.
 - **Downloading from Settings:** when the selected model is not on disk (after Delete all, or never downloaded), a **Download {model}** button appears. It asks first with the size, checks free space, then downloads. Tapping the chip of the model already selected does nothing, so nothing downloads by accident.
 - **Labs:** the temporary "Turn it back on" button is gone; the Model storage panel keeps its counters line.
+- Removed in Phase 6.5 (D12): model chips, switching, the Keep / Stay panel, the `test-crashed` notice, and `Chip`'s `disabled`. Settings shows "Model: {status}", a **Download model** button when it is missing, and the slow-read line suggests turning the feature off. The test result is saved once (`testRun`), not per model.
 
 ---
 
@@ -324,6 +327,7 @@ As built, tooling (2026-12-03):
 - **Lab camera frame:** now the scan screen's (`scan-frame.ts`, 0.75 wide, 3:1) instead of the Phase 0 box, so the evaluation measures what ships.
 - **Lab "Evaluation label" fields:** the item and its correct date (`YYYY-MM-DD`, or `YYYY-MM` for month-only), saved with each run.
 - **Answer key:** `scripts/smart-date-eval-key.json` holds the correct dates of the known set (the Phase 0 Pixel items and the held-out set), so in the lab only the item name is typed. Names are matched loosely (all words of an alias must appear). A run with a correct date typed in uses that instead, and names that match nothing are listed as not scored.
+- Removed in Phase 6.5 (D12): the "Both models" backend and the 1.6B backend. App reader runs still record `modelId: "standard"`, which the script scores on.
 - **`scripts/smart-date-eval.mjs`:** scores the pulled `runs.jsonl` per item and model. It counts first and final attempts; a two-way date counts as right when the right reading is offered; it prints the medians. Its output goes into `docs/smart-date-eval.md`.
 
 Results (2026-12-03), in `docs/smart-date-eval.md`: 23 items, one photo each, both models on the same photo. Standard got 17 of 23 right (74%), 2 wrong dates (both one digit off), median reply 3.5 s. Enhanced got 8 of 23 (35%), no wrong dates, median reply 9.9 s; it mostly stops after the "BEST BY:" line. Enhanced read 3 labels Standard missed (and an upside-down one). Timeouts, the 10 s test threshold, and the prompt are unchanged; the doc shows why. The memory minimums still wait on the Phase 4 low-memory emulator test.
@@ -347,6 +351,13 @@ Removes Enhanced and everything that exists only for it, so Phase 7 documents an
 9. **Tests:** delete the tests of removed behavior, and update the rest. Then run prettier, tsc, lint, the full suite, the web export (no native AI code in the bundle), and the em dash check.
 
 Acceptance: no reference to Enhanced, `LFM2_5_VL_1_6B`, or the switch transaction left in `src/` (except the eval script's answer key and history notes in this plan). All checks pass. Manual on the Pixel: Delete all models, download Standard from Settings, scan a date, test on this phone, and turn the feature off and on.
+
+As built (2026-12-03):
+- **Shape:** the model id is gone. `models.ts` exports one `SmartDateModel` (name, size label, rough bytes, 3.5 GB memory minimum), `getSmartDateSupport()` returns `{ supported, reason? }`, and `model-files`, `model-store`, `readExpiryDate`, and `runModelTest` take no model argument. The D7 seam is unaffected: a second engine (Gemini Nano) would sit behind `readExpiryDate`, not in the model registry.
+- **Hook:** `useSmartDateModels` is now `useSmartDateModel`, returning `{ status, totalBytesOnDisk }` and the actions.
+- **Stored data:** development builds' `smartDateModel`, `pendingSwitch`, `testRuns`, the `stepped-down` and `test-crashed` notices, and `inFlight.modelId` are ignored by the parsers, with tests for that. No version bump.
+- **Lab backends:** the "450M, auto (GPU if supported)" backend is gone too (Vulkan was ruled out in Phase 0). The two left share the app's model files: **App reader (what ships)**, the default, and **Custom prompt** (the lab's own session, for trying prompts, with streaming and the prepare / prefill / decode split). A **Model in use** section shows where the model comes from (`SmartDateModel.about`: Liquid AI's LFM2.5-VL-450M, converted by Software Mansion, the XNNPACK 8da4w build, the LFM Open License v1.0) and the exact file URLs from `modelConfig()`.
+- **Kept on purpose:** "Delete all models" still deletes the whole library folder, so files left by older development builds (Enhanced included) go too. `scripts/smart-date-eval.mjs` still knows both models, so it can re-score the Phase 6 runs.
 
 ---
 

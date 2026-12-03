@@ -5,34 +5,25 @@ import { LabRow, LabSection } from "./lab-screen";
 import { ThemedText } from "./themed-text";
 
 import { usePreferences } from "@/hooks/use-preferences";
-import { useSmartDateModels } from "@/hooks/use-smart-date-models";
+import { useSmartDateModel } from "@/hooks/use-smart-date-model";
 import { getHealth } from "@/lib/expiry-reader/health";
-import type {
-  ModelStatus,
-  SwitchOutcome,
-} from "@/lib/expiry-reader/model-store";
-import { SmartDateModels } from "@/lib/expiry-reader/models";
-import type { SmartDateModelId } from "@/lib/expiry-reader/types";
+import type { ModelStatus } from "@/lib/expiry-reader/model-store";
 import { confirm } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 
-const ModelIds = Object.keys(SmartDateModels) as SmartDateModelId[];
-
 /*
  * Phase 2 test panel for model management, ahead of the Settings section
- * (Phase 5): drives every action of `useSmartDateModels` and shows its state,
- * so download, switch, and delete all can be checked on a phone. Downloads
+ * (Phase 5): drives every action of `useSmartDateModel` and shows its state,
+ * so download, delete, and delete all can be checked on a phone. Downloads
  * start only from a button press here, which is the consent.
  */
 export function ModelStorageLab() {
-  const models = useSmartDateModels();
+  const models = useSmartDateModel();
   const { preferences } = usePreferences();
   const [sizes, setSizes] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
 
-  const current = preferences.smartDateModel;
-  const other: SmartDateModelId =
-    current === "standard" ? "enhanced" : "standard";
+  const { status } = models;
   const health = getHealth();
 
   const run = async (task: () => Promise<unknown>) => {
@@ -51,38 +42,23 @@ export function ModelStorageLab() {
 
   const checkSizes = () =>
     run(async () => {
-      const lines = await Promise.all(
-        ModelIds.map(async (id) => {
-          const [size, space] = await Promise.all([
-            models.getDownloadSize(id),
-            models.checkSpace(id),
-          ]);
-          return (
-            `${SmartDateModels[id].name}: download ${size === null ? "unknown" : bytes(size)}, ` +
-            `needs ${bytes(space.neededBytes)}, ${space.ok ? "fits" : "does not fit"}`
-          );
-        }),
-      );
-      const free = (await models.checkSpace("standard")).freeBytes;
+      const [size, space] = await Promise.all([
+        models.getDownloadSize(),
+        models.checkSpace(),
+      ]);
       setSizes(
-        [...lines, `Free: ${free === null ? "unknown" : bytes(free)}`].join(
-          "\n",
-        ),
+        `Download ${size === null ? "unknown" : bytes(size)}, ` +
+          `needs ${bytes(space.neededBytes)}, ${space.ok ? "fits" : "does not fit"}. ` +
+          `Free: ${space.freeBytes === null ? "unknown" : bytes(space.freeBytes)}`,
       );
     });
 
-  const download = (id: SmartDateModelId) =>
+  const download = () =>
     run(async () => {
-      const outcome = await models.download(id);
+      const outcome = await models.download();
       if (outcome.kind === "failed") {
         toast.error("Download failed", outcome.message);
       }
-    });
-
-  const switchTo = (to: SmartDateModelId) =>
-    run(async () => {
-      const outcome = await models.beginSwitch(to);
-      toast.success("Switch", switchLabel(outcome));
     });
 
   const deleteAll = () =>
@@ -99,64 +75,29 @@ export function ModelStorageLab() {
   return (
     <LabSection title="Model storage (Phase 2)">
       <ThemedText type="small" themeColor="textSecondary">
-        {`In use: ${SmartDateModels[current].name}. ` +
-          `On disk in total: ${bytes(models.totalBytesOnDisk)}.` +
-          (models.pendingSwitch
-            ? ` Switch pending: ${models.pendingSwitch.from} to ${models.pendingSwitch.to}.`
-            : "")}
+        {`On disk in total: ${bytes(models.totalBytesOnDisk)}.`}
       </ThemedText>
-      {ModelIds.map((id) => {
-        const status = models.statuses[id];
-        return (
-          <LabRow key={id}>
-            <ThemedText type="small">
-              {`${SmartDateModels[id].name}: ${statusLabel(status)}`}
-            </ThemedText>
-            {status.kind === "downloading" ? (
-              <LabButton
-                label="Cancel"
-                onPress={() => void models.cancelDownload(id)}
-              />
-            ) : (
-              <>
-                <LabButton
-                  label="Download"
-                  disabled={working || status.kind === "ready"}
-                  onPress={() => void download(id)}
-                />
-                <LabButton
-                  label="Delete"
-                  disabled={working}
-                  onPress={() => void run(() => models.deleteModel(id))}
-                />
-              </>
-            )}
-          </LabRow>
-        );
-      })}
       <LabRow>
-        <LabButton
-          label={`Switch to ${SmartDateModels[other].name}`}
-          disabled={working}
-          onPress={() => void switchTo(other)}
-        />
-        <LabButton
-          label="Commit"
-          emphasis="strong"
-          disabled={working || !models.pendingSwitch}
-          onPress={() =>
-            void run(async () => {
-              if (!(await models.commitSwitch())) {
-                toast.error("Commit refused", "The new model is not ready.");
-              }
-            })
-          }
-        />
-        <LabButton
-          label="Roll back"
-          disabled={working || !models.pendingSwitch}
-          onPress={() => void run(() => models.rollbackSwitch())}
-        />
+        <ThemedText type="small">{`Model: ${statusLabel(status)}`}</ThemedText>
+        {status.kind === "downloading" ? (
+          <LabButton
+            label="Cancel"
+            onPress={() => void models.cancelDownload()}
+          />
+        ) : (
+          <>
+            <LabButton
+              label="Download"
+              disabled={working || status.kind === "ready"}
+              onPress={() => void download()}
+            />
+            <LabButton
+              label="Delete"
+              disabled={working}
+              onPress={() => void run(() => models.deleteModel())}
+            />
+          </>
+        )}
       </LabRow>
       <LabRow>
         <LabButton
@@ -197,21 +138,6 @@ function statusLabel(status: ModelStatus): string {
       return `downloading ${Math.round(status.progress * 100)}%`;
     case "ready":
       return `ready (${bytes(status.bytes)})`;
-  }
-}
-
-function switchLabel(outcome: SwitchOutcome): string {
-  switch (outcome.kind) {
-    case "downloaded":
-      return "Downloaded. Commit or roll back.";
-    case "same-model":
-      return "Already using that model.";
-    case "no-space":
-      return `Not enough space: needs ${bytes(outcome.neededBytes)}.`;
-    case "cancelled":
-      return "Cancelled; rolled back.";
-    case "failed":
-      return `Failed; rolled back. ${outcome.message}`;
   }
 }
 

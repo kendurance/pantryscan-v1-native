@@ -1,7 +1,5 @@
 import { preferencesStorage } from "@/lib/preferences-storage";
 
-import type { SmartDateModelId } from "./types";
-
 /**
  * What the app remembers about smart date reading between launches. Kept
  * apart from the user's preferences because it is app state, not a setting,
@@ -12,8 +10,8 @@ export type SmartDateHealth = {
    * Set while a read runs (Phase 4's crash sentinel): still set on the next
    * launch means the OS killed the app mid-read.
    */
-  inFlight: { modelId: SmartDateModelId; startedAt: number } | null;
-  /** Unfinished foreground reads in a row on the current model (D6). */
+  inFlight: { startedAt: number } | null;
+  /** Unfinished foreground reads in a row (D6). */
   consecutiveUnfinished: number;
   /** Reads in a row that hit a timeout (Phase 4); Settings suggests a change at 3. */
   consecutiveSlow: number;
@@ -25,22 +23,12 @@ export type SmartDateHealth = {
   /** The most recent read's timings, for Settings and the Labs screen. */
   lastLoadMs: number | null;
   lastReadMs: number | null;
-  /** Results of the Phase 5 test button, per model. */
-  testRuns: Partial<Record<SmartDateModelId, { ms: number; ok: boolean }>>;
-  /**
-   * A model switch that has started but not been committed or rolled back
-   * (D3). Still set on launch means the app was killed mid-switch, and the
-   * half-finished side gets cleaned up.
-   */
-  pendingSwitch: { from: SmartDateModelId; to: SmartDateModelId } | null;
+  /** The latest result of the Phase 5 test button. */
+  testRun: { ms: number; ok: boolean } | null;
 };
 
-/** Why smart date reading changed by itself (D6). */
-export type SmartDateNotice =
-  | "stepped-down"
-  | "turned-off"
-  /** The app died testing a new model mid-switch; the switch rolled back. */
-  | "test-crashed";
+/** Why smart date reading changed by itself (D6): it turned itself off. */
+export type SmartDateNotice = "turned-off";
 
 export const DefaultHealth: SmartDateHealth = {
   inFlight: null,
@@ -49,22 +37,19 @@ export const DefaultHealth: SmartDateHealth = {
   notice: null,
   lastLoadMs: null,
   lastReadMs: null,
-  testRuns: {},
-  pendingSwitch: null,
+  testRun: null,
 };
 
 const StorageKey = "smart-date-health";
-/** Bump when the stored shape changes incompatibly, as for preferences. */
+/**
+ * Bump when the stored shape changes incompatibly, as for preferences.
+ * Fields that development builds stored and this version no longer has
+ * (Phase 6.5) are ignored, so they need no bump.
+ */
 const StorageVersion = 1;
-
-const ModelIds: readonly SmartDateModelId[] = ["standard", "enhanced"];
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-
-function isModelId(value: unknown): value is SmartDateModelId {
-  return ModelIds.includes(value as SmartDateModelId);
 }
 
 function isNonNegative(value: unknown): value is number {
@@ -72,11 +57,7 @@ function isNonNegative(value: unknown): value is number {
 }
 
 function isNotice(value: unknown): value is SmartDateNotice {
-  return (
-    value === "stepped-down" ||
-    value === "turned-off" ||
-    value === "test-crashed"
-  );
+  return value === "turned-off";
 }
 
 function isCount(value: unknown): value is number {
@@ -106,28 +87,13 @@ export function parseHealth(raw: string | null): SmartDateHealth {
     notice,
     lastLoadMs,
     lastReadMs,
+    testRun,
   } = stored;
-  const testRuns: SmartDateHealth["testRuns"] = {};
-  if (isObject(stored.testRuns)) {
-    for (const id of ModelIds) {
-      const run = stored.testRuns[id];
-      if (
-        isObject(run) &&
-        isNonNegative(run.ms) &&
-        typeof run.ok === "boolean"
-      ) {
-        testRuns[id] = { ms: run.ms, ok: run.ok };
-      }
-    }
-  }
-  const pending = stored.pendingSwitch;
 
   return {
     inFlight:
-      isObject(inFlight) &&
-      isModelId(inFlight.modelId) &&
-      isNonNegative(inFlight.startedAt)
-        ? { modelId: inFlight.modelId, startedAt: inFlight.startedAt }
+      isObject(inFlight) && isNonNegative(inFlight.startedAt)
+        ? { startedAt: inFlight.startedAt }
         : null,
     consecutiveUnfinished: isCount(consecutiveUnfinished)
       ? consecutiveUnfinished
@@ -136,13 +102,11 @@ export function parseHealth(raw: string | null): SmartDateHealth {
     notice: isNotice(notice) ? notice : null,
     lastLoadMs: isNonNegative(lastLoadMs) ? lastLoadMs : null,
     lastReadMs: isNonNegative(lastReadMs) ? lastReadMs : null,
-    testRuns,
-    pendingSwitch:
-      isObject(pending) &&
-      isModelId(pending.from) &&
-      isModelId(pending.to) &&
-      pending.from !== pending.to
-        ? { from: pending.from, to: pending.to }
+    testRun:
+      isObject(testRun) &&
+      isNonNegative(testRun.ms) &&
+      typeof testRun.ok === "boolean"
+        ? { ms: testRun.ms, ok: testRun.ok }
         : null,
   };
 }

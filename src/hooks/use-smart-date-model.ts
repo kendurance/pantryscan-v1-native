@@ -2,17 +2,14 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { getDownloadSize } from "@/lib/expiry-reader/model-files";
 import {
-  beginSwitch,
   cancelDownload,
   checkSpace,
-  commitSwitch,
   deleteAll,
   deleteModel,
   downloadModel,
   getModelState,
   getServerModelState,
   refreshModels,
-  rollbackSwitch,
   subscribeToModels,
   type ModelState,
 } from "@/lib/expiry-reader/model-store";
@@ -26,19 +23,15 @@ const actions = {
   cancelDownload,
   deleteModel,
   deleteAll,
-  /** The model switch transaction (D3), driven by Settings (Phase 5). */
-  beginSwitch,
-  commitSwitch,
-  rollbackSwitch,
 };
 
 /**
- * Everything the UI needs about model files: status per model (checking,
+ * Everything the UI needs about the model's files: its status (checking,
  * not downloaded, downloading with progress, ready with size), the total on
- * disk, a pending switch, and the actions. Re-reads the disk when a screen
+ * disk, and the actions. Re-reads the disk when a screen
  * using it mounts, so sizes are current.
  */
-export function useSmartDateModels(): ModelState & typeof actions {
+export function useSmartDateModel(): ModelState & typeof actions {
   const state = useSyncExternalStore(
     subscribeToModels,
     getModelState,

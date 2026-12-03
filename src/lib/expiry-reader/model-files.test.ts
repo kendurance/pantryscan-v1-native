@@ -28,8 +28,8 @@ jest.mock("react-native-blob-util", () => ({
 }));
 
 /*
- * The global mock's registry uses one empty placeholder for every model;
- * these files need real-looking URLs, distinct per model.
+ * The global mock's registry uses an empty placeholder for the model; these
+ * files need real-looking URLs.
  */
 jest.mock("react-native-executorch", () => {
   const files = (folder: string) => ({
@@ -43,7 +43,6 @@ jest.mock("react-native-executorch", () => {
     models: {
       llm: {
         LFM2_5_VL_450M: files("vl_450m"),
-        LFM2_5_VL_1_6B: files("vl_1_6b"),
       },
     },
     download: jest.fn(),
@@ -74,21 +73,21 @@ beforeEach(() => {
 });
 
 describe("model files", () => {
-  const standard = modelConfig("standard");
+  const standard = modelConfig();
 
   it("counts finished files and half-finished downloads", async () => {
     files.set(pathFor(standard.tokenizerPath), 4_000);
     files.set(`${pathFor(standard.modelPath)}.partial`, 300_000);
 
-    await expect(modelBytesOnDisk("standard")).resolves.toBe(304_000);
+    await expect(modelBytesOnDisk()).resolves.toBe(304_000);
   });
 
-  it("deletes a model's files and its half-finished downloads", async () => {
+  it("deletes the model's files and its half-finished downloads", async () => {
     files.set(pathFor(standard.tokenizerPath), 4_000);
     files.set(`${pathFor(standard.modelPath)}.partial`, 300_000);
     files.set("/docs/pantry.db", 1_000);
 
-    await deleteModelFiles("standard");
+    await deleteModelFiles();
 
     expect([...files.keys()]).toEqual(["/docs/pantry.db"]);
   });
@@ -123,7 +122,7 @@ describe("model files", () => {
     const onProgress = jest.fn();
     const signal = new AbortController().signal;
 
-    await downloadModelFiles("standard", { onProgress, signal });
+    await downloadModelFiles({ onProgress, signal });
 
     expect(download).toHaveBeenCalledWith(standard, { onProgress, signal });
   });
@@ -153,7 +152,7 @@ describe("getDownloadSize", () => {
       { "content-length": "500" },
     ]);
 
-    await expect(getDownloadSize("standard")).resolves.toBe(600_004_500);
+    await expect(getDownloadSize()).resolves.toBe(600_004_500);
     expect(globalThis.fetch).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ method: "HEAD" }),
@@ -163,7 +162,7 @@ describe("getDownloadSize", () => {
   it("is unknown when any file's size is", async () => {
     serve([{ "content-length": "600" }, {}, { "content-length": "500" }]);
 
-    await expect(getDownloadSize("standard")).resolves.toBeNull();
+    await expect(getDownloadSize()).resolves.toBeNull();
   });
 
   it("is unknown when offline", async () => {
@@ -171,6 +170,6 @@ describe("getDownloadSize", () => {
       Promise.reject(new Error("Network request failed")),
     );
 
-    await expect(getDownloadSize("standard")).resolves.toBeNull();
+    await expect(getDownloadSize()).resolves.toBeNull();
   });
 });

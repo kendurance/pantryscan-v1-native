@@ -56,7 +56,7 @@ jest.mock("react-native-executorch", () => {
   };
   return {
     setTelemetryEnabled: jest.fn(),
-    models: { llm: { LFM2_5_VL_450M: variants, LFM2_5_VL_1_6B: variants } },
+    models: { llm: { LFM2_5_VL_450M: variants } },
     download: jest.fn(() => Promise.reject(new Error("No models under Jest"))),
     createLLMChatSession: jest.fn(() =>
       Promise.reject(new Error("No models under Jest")),
