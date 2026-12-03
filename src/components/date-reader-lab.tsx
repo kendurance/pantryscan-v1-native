@@ -25,13 +25,17 @@ import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { deviceDateOrder } from "@/lib/expiry-reader/date-order";
 import { parseResponse } from "@/lib/expiry-reader/parse-response";
-import {
-  prepareImage,
-  type CropFraction,
-} from "@/lib/expiry-reader/prepare-image";
+import { prepareImage } from "@/lib/expiry-reader/prepare-image";
 import { ExpiryPrompt, MaxReplyTokens } from "@/lib/expiry-reader/prompt";
+import {
+  FrameAspect,
+  FrameCrop,
+  FrameWidth,
+  PreviewAspect,
+} from "@/lib/expiry-reader/scan-frame";
 import { readExpiryDate } from "@/lib/expiry-reader/read-expiry-date";
-import type { ParsedDate } from "@/lib/expiry-reader/types";
+import { getHealth } from "@/lib/expiry-reader/health";
+import type { ParsedDate, SmartDateModelId } from "@/lib/expiry-reader/types";
 import { toast } from "@/lib/toast";
 
 /*
@@ -66,6 +70,12 @@ const Backends = {
     label: "App reader (450M)",
     config: models.llm.LFM2_5_VL_450M.XNNPACK_8DA4W,
   },
+  // Phase 6: each photo through the app reader with Standard, then
+  // Enhanced, shown side by side. Needs both models on disk.
+  compare: {
+    label: "Both models side by side (app reader)",
+    config: models.llm.LFM2_5_VL_1_6B.XNNPACK_8DA4W,
+  },
 } as const;
 type Backend = keyof typeof Backends;
 
@@ -86,23 +96,8 @@ const Prompts = {
 } as const;
 const DraftPrompt = ExpiryPrompt;
 
-/**
- * The camera frame: a wide, short box in the middle of a 3:4 preview, as
- * fractions of the photo. Assumes the photo has the preview's 3:4 shape, which
- * is the default still size on Android phones.
- */
-const FrameWidth = 0.85;
-const FrameAspect = 2.5;
-const PreviewAspect = 3 / 4;
-const FrameCrop: CropFraction = (() => {
-  const height = (FrameWidth / FrameAspect) * PreviewAspect;
-  return {
-    x: (1 - FrameWidth) / 2,
-    y: (1 - height) / 2,
-    width: FrameWidth,
-    height,
-  };
-})();
+// The camera frame is the scan screen's (`scan-frame.ts`), so the lab
+// measures what the app ships.
 
 /**
  * A session keeps every earlier message, images included, and feeds all of
@@ -159,6 +154,12 @@ type Run = {
   tokens: number;
   /** What the app's parser makes of the reply. */
   parsed: ParsedDate;
+  /** App reader runs: the model, and its load and reply times. */
+  modelId?: SmartDateModelId;
+  loadMs?: number | null;
+  readMs?: number | null;
+  /** Compare runs: both models' runs of one photo share this. */
+  group?: number;
 };
 
 export function DateReaderLab() {
@@ -167,7 +168,7 @@ export function DateReaderLab() {
   return (
     <LabScreen
       title="Date reader"
-      description="Phase 0 spike: download the Standard vision-language model (LFM 2.5 VL 450M), photograph a printed expiry date, and see the raw reply and timings. Everything runs on the phone."
+      description="Photograph a printed expiry date and see the model's raw reply, the date the app would offer, and timings. For the Phase 6 evaluation, pick Both models, fill in the item and its correct date, and each photo is read by Standard and Enhanced side by side. Everything runs on the phone."
     >
       <ModelStorageLab />
       <PermissionGate
@@ -189,6 +190,10 @@ function DateReaderSurface() {
   const [backend, setBackend] = useState<Backend>("auto");
   const [model, setModel] = useState<ModelState>({ phase: "unloaded" });
   const [prompt, setPrompt] = useState(DraftPrompt);
+  // Phase 6 scoring: what is being photographed, and the date printed on it
+  // (YYYY-MM-DD, or YYYY-MM for a month-only date). Saved with each run.
+  const [item, setItem] = useState("");
+  const [expected, setExpected] = useState("");
   // The continuous light, not the flash: glare from a flash hides printed dates.
   const [light, setLight] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
@@ -234,9 +239,15 @@ function DateReaderSurface() {
       });
       if (controller.signal.aborted) return;
 
+      if (backend === "compare") {
+        // Enhanced was fetched above; Standard is the small one.
+        await download(Backends.app.config, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+      }
+
       const downloadedAt = performance.now();
       const downloadMs = downloadedAt - requestedAt;
-      if (backend === "app") {
+      if (backend === "app" || backend === "compare") {
         // The app reader loads the model itself, for every read.
         filesRef.current = files;
         setModel({ phase: "ready", downloadMs, loadMs: 0 });
@@ -306,32 +317,37 @@ function DateReaderSurface() {
   const readWithApp = async (
     uri: string,
     source: Run["source"],
-    name?: string,
+    name: string | undefined,
+    modelId: SmartDateModelId,
+    group?: number,
   ) => {
     const startedAt = performance.now();
     setStreamed("");
     setBusy("reading");
     try {
       const result = await readExpiryDate(uri, {
-        modelId: "standard",
+        modelId,
         crop: source === "camera" ? FrameCrop : undefined,
       });
       const totalMs = performance.now() - startedAt;
-      if (result.kind === "error") {
+      const health = getHealth();
+      const finished = result.kind !== "error";
+      if (!finished) {
         toast.error(
-          `App reader: ${result.reason}`,
+          `App reader (${modelId}): ${result.reason}`,
           result.message ?? "No date was read.",
         );
-        return;
+      } else {
+        setPreview(result.imageUri);
+        setStreamed(result.raw);
       }
-      setPreview(result.imageUri);
-      setStreamed(result.raw);
+      // Failures are recorded too, so the evaluation can count them.
       const run: Run = {
         id: Date.now(),
         source,
         backend,
-        output: result.raw,
-        finish: result.kind,
+        output: finished ? result.raw : "",
+        finish: finished ? result.kind : `error: ${result.reason}`,
         prepareMs: 0,
         prefillMs: 0,
         decodeMs: 0,
@@ -343,27 +359,40 @@ function DateReaderSurface() {
             : result.kind === "ambiguous"
               ? { kind: "ambiguous", options: result.options }
               : { kind: "none" },
+        modelId,
+        loadMs: finished ? health.lastLoadMs : null,
+        readMs: finished ? health.lastReadMs : null,
+        group,
       };
       setRuns((previous) => [run, ...previous]);
-      saveRun(
-        {
-          ...run,
-          at: new Date(run.id).toISOString(),
-          photo: uri,
-          name,
-          prompt: ExpiryPrompt,
-          dateOrder: deviceDateOrder(),
-        },
-        result.imageUri,
-        run.id,
-      );
+      const record = {
+        ...run,
+        at: new Date(run.id).toISOString(),
+        photo: uri,
+        name,
+        item: item.trim() || undefined,
+        expected: expected.trim() || undefined,
+        prompt: ExpiryPrompt,
+        dateOrder: deviceDateOrder(),
+      };
+      if (finished) {
+        saveRun(record, result.imageUri, run.id);
+      } else {
+        saveRun(record, uri, run.id);
+      }
     } finally {
       setBusy(null);
     }
   };
 
   const read = async (uri: string, source: Run["source"], name?: string) => {
-    if (backend === "app") return readWithApp(uri, source, name);
+    if (backend === "app") return readWithApp(uri, source, name, "standard");
+    if (backend === "compare") {
+      const group = Date.now();
+      await readWithApp(uri, source, name, "standard", group);
+      await readWithApp(uri, source, name, "enhanced", group);
+      return;
+    }
     const session = sessionRef.current;
     if (!session || busy) return;
     const startedAt = performance.now();
@@ -524,6 +553,32 @@ function DateReaderSurface() {
         </ThemedText>
       </LabSection>
 
+      <LabSection title="Evaluation label (saved with each app reader run)">
+        <TextInput
+          value={item}
+          onChangeText={setItem}
+          placeholder="Item, such as Paprika jar"
+          placeholderTextColor={theme.textSecondary}
+          style={[
+            styles.field,
+            { color: theme.text, borderColor: theme.textSecondary },
+          ]}
+          accessibilityLabel="Item being photographed"
+        />
+        <TextInput
+          value={expected}
+          onChangeText={setExpected}
+          placeholder="Correct date, new items only: 2028-09-07, or 2027-06"
+          placeholderTextColor={theme.textSecondary}
+          autoCapitalize="none"
+          style={[
+            styles.field,
+            { color: theme.text, borderColor: theme.textSecondary },
+          ]}
+          accessibilityLabel="Correct date printed on the item"
+        />
+      </LabSection>
+
       <ThemedView style={styles.preview}>
         {isFocused && (
           <CameraView
@@ -598,27 +653,30 @@ function DateReaderSurface() {
 
       {runs.length > 0 && (
         <LabSection title="Runs (newest first)">
-          {runs.map((run) => (
-            <ThemedView
-              key={run.id}
-              type="backgroundElement"
-              style={styles.run}
-            >
-              <ThemedText type="code" selectable>
-                {run.output.trim() || "(empty)"}
-              </ThemedText>
-              <ThemedText type="smallBold">
-                {parsedLabel(run.parsed)}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" selectable>
-                {`${Backends[run.backend].label} · ${run.source} · ${run.finish}\n` +
-                  (run.backend === "app"
-                    ? `total ${seconds(run.totalMs)}, including loading the model`
-                    : `total ${seconds(run.totalMs)} = prepare ${seconds(run.prepareMs)}` +
-                      ` + prefill ${seconds(run.prefillMs)} + decode ${seconds(run.decodeMs)}` +
-                      ` (${run.tokens} tokens)`)}
-              </ThemedText>
-            </ThemedView>
+          {groupRuns(runs).map((group) => (
+            <View key={group[0].id} style={styles.runGroup}>
+              {group.map((run) => (
+                <ThemedView
+                  key={run.id}
+                  type="backgroundElement"
+                  style={[styles.run, group.length > 1 && styles.runHalf]}
+                >
+                  <ThemedText type="code" selectable>
+                    {run.output.trim() || "(empty)"}
+                  </ThemedText>
+                  <ThemedText type="smallBold">
+                    {parsedLabel(run.parsed)}
+                  </ThemedText>
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    selectable
+                  >
+                    {runDetails(run)}
+                  </ThemedText>
+                </ThemedView>
+              ))}
+            </View>
           ))}
           <LabButton label="Clear runs" onPress={() => setRuns([])} />
         </LabSection>
@@ -660,6 +718,40 @@ function modelStatus(model: ModelState): string {
     case "error":
       return `Error: ${model.message}`;
   }
+}
+
+/**
+ * Runs in display order, with a compare pair (same photo, both models) put
+ * together so the two show side by side, Standard first.
+ */
+function groupRuns(runs: Run[]): Run[][] {
+  const groups: Run[][] = [];
+  for (const run of runs) {
+    const last = groups.at(-1);
+    if (run.group && last && last[0].group === run.group) {
+      last.unshift(run);
+    } else {
+      groups.push([run]);
+    }
+  }
+  return groups;
+}
+
+function runDetails(run: Run): string {
+  if (run.modelId) {
+    const name = run.modelId === "enhanced" ? "Enhanced" : "Standard";
+    const parts =
+      run.loadMs != null && run.readMs != null
+        ? ` (load ${seconds(run.loadMs)}, reply ${seconds(run.readMs)})`
+        : "";
+    return `${name} · ${run.source} · ${run.finish}\ntotal ${seconds(run.totalMs)}${parts}`;
+  }
+  return (
+    `${Backends[run.backend].label} · ${run.source} · ${run.finish}\n` +
+    `total ${seconds(run.totalMs)} = prepare ${seconds(run.prepareMs)}` +
+    ` + prefill ${seconds(run.prefillMs)} + decode ${seconds(run.decodeMs)}` +
+    ` (${run.tokens} tokens)`
+  );
 }
 
 function parsedLabel(parsed: ParsedDate): string {
@@ -704,6 +796,19 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     padding: Spacing.three,
     borderRadius: Spacing.two,
+  },
+  runGroup: {
+    flexDirection: "row",
+    gap: Spacing.two,
+  },
+  runHalf: {
+    flex: 1,
+  },
+  field: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
   },
   prompt: {
     minHeight: 140,

@@ -1,0 +1,87 @@
+{
+  "_comment": "Correct dates for the Phase 6 label set, from .claude/date-reader-eval.md (Pixel run and held-out set). Each item lists the words a typed name may contain; all words of one alias must appear. YYYY-MM means a month-only date.",
+  "items": [
+    {
+      "name": "McCormick paprika",
+      "date": "2028-09-07",
+      "aliases": ["paprika"]
+    },
+    { "name": "Mio Energy", "date": "2026-05-28", "aliases": ["mio"] },
+    { "name": "Crystal Light", "date": "2027-06-19", "aliases": ["crystal"] },
+    { "name": "Tajin", "date": "2027-06", "aliases": ["tajin"] },
+    { "name": "Liquid smoke", "date": "2029-09-30", "aliases": ["smoke"] },
+    {
+      "name": "Brown basmati rice",
+      "date": "2027-05",
+      "aliases": ["rice", "basmati"]
+    },
+    { "name": "Quinoa", "date": "2027-11", "aliases": ["quinoa"] },
+    { "name": "Pasta", "date": "2026-08-19", "aliases": ["pasta"] },
+    { "name": "Beans", "date": "2028-12-23", "aliases": ["bean"] },
+    {
+      "name": "Sloppy Joe sauce",
+      "date": "2028-11-28",
+      "aliases": ["sloppy", "joe"]
+    },
+    { "name": "Badia seasoning", "date": "2031-09", "aliases": ["badia"] },
+    {
+      "name": "Apple cider vinegar",
+      "date": "2029-10-05",
+      "aliases": ["acv", "vinegar", "cider"]
+    },
+    { "name": "Dentyne Ice", "date": "2028-01", "aliases": ["dentyne", "gum"] },
+    {
+      "name": "Lipton red box",
+      "date": "2026-10-11",
+      "aliases": ["lipton red", "red lipton", "red tea"]
+    },
+    {
+      "name": "Lipton blue box",
+      "date": "2026-08-22",
+      "aliases": ["lipton blue", "blue lipton", "blue tea"]
+    },
+    {
+      "name": "Liquid IV",
+      "date": "2027-05-19",
+      "aliases": ["liquid iv", "liquid i.v", "liquidiv"]
+    },
+    { "name": "Sardines", "date": "2030-06-13", "aliases": ["sardine"] },
+    {
+      "name": "Gillette",
+      "date": "2027-08",
+      "aliases": ["gillette", "deodorant"]
+    },
+    {
+      "name": "Vicks VapoRub",
+      "date": "2027-05",
+      "aliases": ["vicks", "vapo"]
+    },
+    {
+      "name": "Kirkland popcorn",
+      "date": "2027-07-25",
+      "aliases": ["popcorn", "kirkland"]
+    },
+    {
+      "name": "Aller-tec",
+      "date": "2027-07",
+      "aliases": ["aller", "allertec"]
+    },
+    {
+      "name": "Ginkgo biloba",
+      "date": "2028-12",
+      "aliases": ["ginkgo", "gingko", "biloba"]
+    },
+    {
+      "name": "Fish oil",
+      "date": "2029-05",
+      "aliases": ["fish oil", "fishoil"]
+    },
+    { "name": "Goldfish", "date": "2027-07-18", "aliases": ["goldfish"] },
+    { "name": "Tuna", "date": "2026-07-12", "aliases": ["tuna"] },
+    {
+      "name": "Gimme seaweed",
+      "date": "2027-06-29",
+      "aliases": ["seaweed", "gimme"]
+    }
+  ]
+}
