@@ -236,6 +236,16 @@ The capture screen is only ever opened by `ExpiryDateField`, so there is one mec
 
 Acceptance: screen tests for each result state with `readExpiryDate` mocked. Manual on the Pixel: product screen flow and row edit flow both fill the date; Retake and Pick manually work from every state; Adjust opens the picker on the date that was read; pinch zoom works and the zoomed date reads; back gesture cancels cleanly.
 
+As built (2026-12-03):
+- **Route and flow:** the route is `src/app/scan-expiry.tsx`, a modal titled "Scan date". It hands off to `ScanExpiryFlow` (`src/components/scan-expiry/`), which runs these stages in one screen: checking, consent, camera, reading, result. The consent prompt is the first stage of the same route, not a separate sheet. A `model-missing` result returns to it.
+- **Model loading (differs from step 6):** the model loads for each read and is freed after it, because `readExpiryDate` needs a fresh session per photo (Phase 0). A load took about 1.5 s on the Pixel. Nothing stays in memory while the camera is open.
+- **Frame:** 0.75 of the width, 3:1 (`scan-frame.ts`). Still to tune on the Pixel.
+- **Zoom:** pinch moves `zoom` by 0.3 for each doubling of finger distance. For one-handed use, zoom out and zoom in buttons sit above the shutter and step by 0.05 (5% of the range); tapping the level between them resets it. There is no 2x preset, because the zoom range differs per phone.
+- **Reading state:** shows the framed part of the full photo, and Retake stays available. A new photo waits for a stopped read to wind down instead of failing as busy.
+- **Ambiguous dates:** the message is "The date on the label can be read two ways. Which is it?" The raw reply is the whole copied text, so the matched token is not quoted.
+- **Adjust on a past date:** the picker's minimum drops to that date, so the picker can show it.
+- **Returning the result:** `scan-requests.ts` holds the outcome under the request id, and `ExpiryDateField` takes it in `useFocusEffect`.
+
 ---
 
 ## Phase 4: Protecting weaker phones

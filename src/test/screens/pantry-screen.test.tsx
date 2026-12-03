@@ -21,6 +21,9 @@ import {
 
 jest.mock("expo-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
+  // The date field's Scan button; not under test here.
+  router: { push: jest.fn() },
+  useFocusEffect: jest.fn(),
 }));
 
 const mockDb = {};

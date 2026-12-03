@@ -10,6 +10,7 @@ export const Icons = {
   arrowDown: { ios: "arrow.down", android: "arrow_downward" },
   arrowUp: { ios: "arrow.up", android: "arrow_upward" },
   calendar: { ios: "calendar", android: "calendar_today" },
+  camera: { ios: "camera", android: "photo_camera" },
   check: { ios: "checkmark", android: "check" },
   chevronDown: { ios: "chevron.down", android: "expand_more" },
   clear: { ios: "xmark", android: "close" },
@@ -17,6 +18,7 @@ export const Icons = {
   edit: { ios: "pencil", android: "edit" },
   expired: { ios: "exclamationmark.circle", android: "error" },
   external: { ios: "arrow.up.right.square", android: "open_in_new" },
+  flashlight: { ios: "flashlight.on.fill", android: "flashlight_on" },
   noDate: { ios: "calendar.badge.exclamationmark", android: "event_busy" },
   notifications: { ios: "bell", android: "notifications" },
   notificationsOff: { ios: "bell.slash", android: "notifications_off" },
@@ -26,4 +28,6 @@ export const Icons = {
   scan: { ios: "barcode.viewfinder", android: "barcode_scanner" },
   send: { ios: "paperplane", android: "send" },
   settings: { ios: "gearshape", android: "settings" },
+  zoomIn: { ios: "plus.magnifyingglass", android: "zoom_in" },
+  zoomOut: { ios: "minus.magnifyingglass", android: "zoom_out" },
 } as const satisfies Record<string, IconName>;

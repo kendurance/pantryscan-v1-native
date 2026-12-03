@@ -45,6 +45,10 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="labs" options={{ headerShown: false }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen
+                name="scan-expiry"
+                options={{ title: "Scan date", presentation: "modal" }}
+              />
             </Stack>
             {/* Rendered last so toasts sit above every screen in the stack. */}
             <Toast config={toastConfig} />
