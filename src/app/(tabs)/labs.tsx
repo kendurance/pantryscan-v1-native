@@ -1,12 +1,25 @@
 import { Link, type Href } from "expo-router";
-import { Pressable, StyleSheet } from "react-native";
+import { Platform, Pressable, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
 
-const Labs: { href: Href; title: string; description: string }[] = [
+const Labs: {
+  href: Href;
+  title: string;
+  description: string;
+  /** Needs native code the web build does not have. */
+  nativeOnly?: boolean;
+}[] = [
+  {
+    href: "/labs/date-reader",
+    title: "Date reader",
+    description:
+      "Read a printed expiry date with an on-device vision-language model",
+    nativeOnly: true,
+  },
   {
     href: "/labs/camera-capture",
     title: "Camera capture",
@@ -49,18 +62,20 @@ export default function LabsScreen() {
           product.
         </ThemedText>
 
-        {Labs.map((lab) => (
-          <Link key={lab.href as string} href={lab.href} asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.card}>
-                <ThemedText type="smallBold">{lab.title}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {lab.description}
-                </ThemedText>
-              </ThemedView>
-            </Pressable>
-          </Link>
-        ))}
+        {Labs.filter((lab) => !lab.nativeOnly || Platform.OS !== "web").map(
+          (lab) => (
+            <Link key={lab.href as string} href={lab.href} asChild>
+              <Pressable style={({ pressed }) => pressed && styles.pressed}>
+                <ThemedView type="backgroundElement" style={styles.card}>
+                  <ThemedText type="smallBold">{lab.title}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {lab.description}
+                  </ThemedText>
+                </ThemedView>
+              </Pressable>
+            </Link>
+          ),
+        )}
       </SafeAreaView>
     </ThemedView>
   );

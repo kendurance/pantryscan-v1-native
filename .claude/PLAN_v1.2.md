@@ -20,7 +20,7 @@ After scanning a barcode, the user still has to read the expiry date off the pac
 
 | Option | What it is | Outcome |
 |---|---|---|
-| On-device OCR + hand-written parser | Google ML Kit / Apple Vision read the characters, then a rules-based TypeScript parser finds the expiry date (labels like EXP and BEST BY, many date formats, OCR digit mix-ups, ambiguous day/month order) | **Rejected.** The parser is a lot of manual rule-writing, and the result is machine learning but not generative AI. |
+| On-device OCR + hand-written parser | Google ML Kit / Apple Vision read the characters, then a rules-based TypeScript parser finds the expiry date (labels like EXP and BEST BY, many date formats, OCR digit mix-ups, ambiguous day/month order) | **Rejected.** The parser is a lot of manual rule-writing, and the result is machine learning but not generative AI. Phase 0 note: the chosen design also ends up with a rules-based parser (D4), but a smaller one: the vision model replaces the OCR step and copies only the text near the date. |
 | Cloud vision LLM | Send the photo to a hosted model through a small backend (for example a Cloudflare Worker) | **Rejected.** Requires a backend to hide the API key (the APK is public, so a key in the app would be extracted), plus rate limiting, cost per scan, a privacy opt-in, and it fails offline. |
 | Gemini Nano (ML Kit GenAI Prompt API) | Google's model already built into some Android phones; takes image + text, no download | **Deferred.** Works on the Pixel 10, but only on a specific list of newer Android phones, Android only, and requires writing a Kotlin native module. A good later addition behind the same interface (see D7). |
 | **Small vision-language model via React Native ExecuTorch** | An open model (Liquid LFM 2.5 VL) downloaded once and run on the phone, the same idea as Vibe running Whisper locally on a laptop | **Chosen.** No Kotlin to write (npm package with React hooks), works on Android and iOS, no backend, no per-scan cost, works offline after download. |
@@ -28,12 +28,17 @@ After scanning a barcode, the user still has to read the expiry date off the pac
 ### Facts the decision rests on (verify the numbers against the installed version)
 
 - **Library:** `react-native-executorch` (Software Mansion). Vision-language support arrived in v0.8.0. Requires the New Architecture, which SDK 58 already uses.
-- **Packages (checked on npm 2026-12-02):** `react-native-executorch` 0.11.1, peers: `react-native >=0.83`, `react-native-worklets >=0.10 <0.14` (we have 0.13.0), `react-native-blob-util`, `@kesha-antonov/react-native-background-downloader`. Expo fetcher: `react-native-executorch-expo-resource-fetcher` 0.11.0 (peers: expo, expo-file-system, expo-asset, all installed). The scoped name `@react-native-executorch/expo-resource-fetcher` does not exist on npm.
+- **Packages (verified in Phase 0, 2026-12-02):** `react-native-executorch` 0.11.1 plus its required peer `react-native-blob-util`. Worklets range `>=0.10 <0.14` (we have 0.13.0); Expo's Babel preset already adds the worklets plugin. The background downloader peer and `react-native-executorch-expo-resource-fetcher` serve only the legacy (pre-0.11) API and are not used.
+- **API (0.11):** no `initExecutorch` and no fetcher adapter. Models come from the `models` registry (`models.llm.LFM2_5_VL_450M.DEFAULT`, `.XNNPACK_8DA4W`, `.VULKAN_8DA4W`). Load with `download(config, { signal, onProgress })` then `createLLMChatSession(files, options)`, or the `useLLMChatSession` hook. `sendMessage([{ kind: "image", image }, prompt])` takes the image as raw RGB pixels (`ImageBuffer`); the library has no file decoder, so photos are decoded with `jpeg-js` after `expo-image-manipulator` crops and shrinks them. The model preprocessor letterboxes every image into 512x512. Options used: `resetOnTurn: true`, `generationConfig: { maxNewTokens, temperature: 0 }`.
+- **A session remembers every photo (found 2026-12-02).** `resetOnTurn` clears only the KV cache; the session still keeps its whole message history, images included, and re-sends all of it every turn. 0.11 has no way to clear the history. In the lab, the vision encoder ran 1, 2, 3... times on successive reads, and later reads answered about earlier photos. So every read needs a fresh session (the lab disposes and recreates it after each read, about 5 s to reload on the emulator), or Phase 1 drives the lower-level `llm.createLLMRunner` directly. Decide in Phase 1 from Pixel load times. Of the emulator results before this fix, only the first read after each model load is valid.
+- **Interrupting:** supported. `session.stop()` ends the turn with `finishReason: "cancelled"`.
+- **Telemetry:** the library reports an anonymous event to its maintainers on each model download unless `setTelemetryEnabled(false)` is called. `src/lib/on-device-ai.ts` turns it off at startup, which the "photos never leave the device" claim relies on.
+- **Backend:** on Android, `DEFAULT` resolves to the first available of QNN (NPU), Vulkan (GPU), XNNPACK (CPU). Which one the Pixel 10 gets, and how it performs against CPU, is a Phase 0 measurement. Measured (2026-12-03): no QNN libraries are bundled, so `DEFAULT` gives Vulkan, whose LFM 2.5 VL output is gibberish on both the emulator and a Pixel 11. The app must request `XNNPACK_8DA4W` explicitly, never `DEFAULT`.
 - **Models:** `LFM2_5_VL_450M` and `LFM2_5_VL_1_6B`. The docs list the family at 376 MB to 2.36 GB combined, so roughly 400 MB for the small one and up to about 2.4 GB for the large one.
 - **RAM (estimates, not yet measured):** under 1 GB for 450M, 2 to 3 GB for 1.6B while running. The library's setup guide asks for at least 4 GB of device RAM for LLMs.
-- **Minimum OS:** Android 13, iOS 17.
+- **Minimum OS:** the library docs say Android 13 and iOS 17, but its Android `minSdkVersion` is 26 (Android 8.0). The app's default was 24. **Decided 2026-12-02:** the app's minimum is now Android 8.0 (API 26), set with `expo-build-properties` in `app.json`; Android 7.x is dropped. The Android 13 requirement stays a runtime check (`capability.ts`).
 - **Expo Go cannot run it.** The project moves to a development build.
-- **Model file management** is built into the resource fetcher: `listDownloadedModels()`, `getFilesTotalSize()`, `deleteResources()`, download progress, and cancel.
+- **Model file management is not built in (0.11).** The fetcher has download progress, abort (with resume), and `forceDownload`, but no list, size, or delete functions; those were legacy API. PantryScan builds its own (Phase 2). Files are cached as `<dir>/react-native-executorch/<djb2 hash of URL>_<file name>`, where `<dir>` is the app's external files directory on Android (`getExternalFilesDir`, still app-private and deleted on uninstall) and Documents on iOS. The library sizes a download with a `HEAD` request reading `x-linked-size`, then `content-length`.
 - **Test device:** Pixel 10.
 
 ### Reliability expectations
@@ -58,7 +63,7 @@ A phone can pass the spec check and still not have enough free memory at the mom
 | D1 | Default model | **Standard** (`LFM2_5_VL_450M`). **Enhanced** (`LFM2_5_VL_1_6B`) is optional in Settings. |
 | D2 | Feature on by default? | **On**, but nothing downloads until the user taps "Scan date" for the first time and agrees to a download prompt that shows the exact size. |
 | D3 | Model switching | A transaction: download the new model, run the test (Phase 5), then **commit** (delete the old model, set the preference) or **roll back** (delete the new model). Both models are on disk only during the switch (about 2.8 GB for Standard plus Enhanced), so check free space first. Only one model kept on disk in normal use. |
-| D4 | Prompt output format | Plain single line: `YYYY-MM-DD` or `NONE`. Not JSON (structured output is not documented for these models, and small models follow simple formats more reliably). |
+| D4 | Prompt output format | The model copies the printed text near the date, line by line, exactly as printed, or replies `NONE`. Code (the parser) finds the expiry date in that text and converts it. Not `YYYY-MM-DD` from the model: in Phase 0 the 450M model scored 0 of 7 that way, because it reads text well but cannot convert it. Not JSON (structured output is not documented for these models, and small models follow simple formats more reliably). |
 | D5 | Timeouts | Two separate limits: **load** (model into memory, starts at 30 seconds) and **read** (generation only, 20 seconds). Either one falls back to the date picker. Tune both after Phase 6. |
 | D6 | Crash step-down | Two consecutive unfinished foreground reads on the same model trigger a step down (Enhanced to Standard, Standard to off). The counter resets when the model changes. |
 | D10 | Day/month order | Default from the device locale, not a fixed US rule. Use the built-in `Intl` (for example the order of the `day` and `month` parts from `new Intl.DateTimeFormat(undefined).formatToParts(...)`), with no new dependency. In Phase 1, confirm on the Pixel that Hermes returns the phone's region here; add `expo-localization` only if it does not. When a numeric date is valid both ways, the confirm screen shows both readings and the user picks. |
@@ -82,18 +87,24 @@ This phase is a go/no-go gate. If the Standard model does not reach the accuracy
    - Document the new daily workflow in the README's Running it section: `npx expo start --dev-client`. JavaScript changes still hot reload. Native dependency changes need a rebuild.
 3. **Compatibility checks before installing (record findings in the PR description):**
    - The library's compatibility table lists a version that supports RN 0.88 / Expo SDK 58.
-   - The Expo resource fetcher is `react-native-executorch-expo-resource-fetcher` (see Facts). Check whether the library's other peers (`react-native-blob-util`, `@kesha-antonov/react-native-background-downloader`) are still required when the Expo fetcher is used, and install only what is needed.
-   - **Android minSdk impact.** The library requires Android 13 (API 33). Check whether installing it forces the whole app's `minSdkVersion` to 33. If it does, the entire app would stop installing on Android 12 and older. Stop and raise this as a decision before continuing (options: accept Android 13+ for the app, or find a way to keep the feature gated at runtime only).
-   - Whether a running generation can be interrupted (needed for the timeout in Phase 4). If it cannot, a timeout only abandons the result while the model keeps running, so Retake must wait for the run to end. Record which case applies; Phase 3 designs for it.
+   - Done: see Facts (packages, API, telemetry). Only `react-native-blob-util` is needed beside the library.
+   - **Android minSdk impact.** Done: the library forces API 26, not 33; the app now targets Android 8.0+ (see Facts, Minimum OS).
+   - Whether a running generation can be interrupted. Done: yes, `session.stop()` (see Facts). The "busy, Retake disabled" fallback in Phases 1 and 3 is not needed unless a device test shows `stop()` returning late.
    - Exact model constant names and file sizes in the installed version.
-4. **Install** `react-native-executorch` and the Expo resource fetcher with `npx expo install`. Call `initExecutorch(...)` once at startup through a platform-split module (for example `src/lib/executorch-init.ts` plus a no-op `executorch-init.web.ts`) that `src/app/_layout.tsx` imports, so the web export never loads the native library (see the Web rule).
+4. **Install** `react-native-executorch`, `react-native-blob-util`, `expo-image-manipulator`, and `jpeg-js`. Startup setup (`setTelemetryEnabled(false)`) lives in the platform-split `src/lib/on-device-ai.ts` / `.web.ts`, called from `src/app/_layout.tsx` (see the Web rule).
 5. **Spike screen:** add `src/app/labs/date-reader.tsx` and list it on the Labs tab as "Date reader". It should:
    - Take a photo (reuse the camera capture lab's approach).
    - Download the Standard model with a progress bar.
    - Send the photo with a draft prompt and show the raw model output, model load time, and read time.
    - This screen stays as a permanent lab (it becomes the evaluation tool in Phase 6).
 6. **APK size:** note the preview APK size before and after adding the library. Native libraries add some size even before any model is downloaded. A universal APK carries the native libraries for every ABI; if the increase is large, set `reactNativeArchitectures=arm64-v8a` for preview builds (Apple Silicon emulators are arm64, so the Phase 4 emulator test still works).
+   - Done (2026-12-02, local universal release builds): `main` 133 MB, this branch 216 MB (+83 MB). The ExecuTorch libraries add about 37 MB for arm64-v8a and 45 MB for x86_64, and nothing for 32-bit ABIs: the library ships no 32-bit code, so on a 32-bit phone a universal APK would install without it and could crash at startup (`initOnDeviceAi` imports it). Preview builds are now arm64-v8a only (`ORG_GRADLE_PROJECT_reactNativeArchitectures` in `eas.json`), measured at 84.6 MB with only arm64-v8a libraries inside (about 46 MB before, estimated). Development builds and iOS are unchanged; Play Store bundles split by ABI on their own.
 7. **Early accuracy check:** photograph the 20 to 30 real labels described in Phase 6 now, and run them all through the Standard model on the spike screen. Go/no-go threshold: at least 70% exact matches on the set. Keep the photos for Phase 6.
+   - Done (2026-12-03, Pixel 11, Android 17, 12 GB; full tables in `.claude/date-reader-eval.md`). 23 real labels through the lab's camera box, no manual cropping. Standard (450M, XNNPACK CPU): **18 of 23 (78%)** counting retakes, 15 of 23 (65%) first try, 2.6 to 3.9 s per read. Enhanced (1.6B, CPU): 14 of 23 (61%), 8.5 to 11.6 s per read; it often stops after the label word ("BB", "EXP:"). Vulkan (GPU) output is gibberish on the Pixel as on the emulator.
+   - The passing prompt asks the model to copy all printed text near the date ("copy lines"), not to answer as `YYYY-MM-DD`. Asking for `YYYY-MM-DD` scored 0 of 7 on the emulator: the small model reads text well but cannot convert it. D4, the Phase 1 prompt, and `parse-response.ts` were updated to match (2026-12-03): the parser does the format conversion and picks the labelled line.
+   - Some wrong reads are plausible dates (Liquid IV read as 10May2027 for 19May2027) and pass every code check, so the always-confirm screen is essential.
+
+**Decision (2026-12-03): go.** Build v1.2 on the Standard model with the XNNPACK (CPU) build. Enhanced did worse than Standard on the held-out labels and is three times slower, so it is not recommended; whether to offer it at all is decided in Phase 6.
 
 Acceptance: on the Pixel 10, the label set meets the threshold, and accuracy, load time, and read time are written in the PR description. Go/no-go decision recorded.
 
@@ -115,32 +126,38 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
      | { kind: "error"; reason: "timeout" | "unavailable" | "model-missing" | "failed"; message?: string };
    ```
 2. **`models.ts`:** the model registry. For each id: library model constant, display name ("Standard", "Enhanced"), approximate size label, minimum RAM for offering it. Phones report less than their marketed RAM (a "4 GB" phone often reports about 3.5 to 3.7 GB), so compare `Device.totalMemory` against a margin: start with 3.5 GB for Standard and 5.5 GB for Enhanced; adjust after Phase 6.
-3. **`prompt.ts`:** builds the prompt string. Keep it in TypeScript so it can be tuned with a reload instead of a rebuild. Rules to include:
-   - Reply with only the expiry date as `YYYY-MM-DD`, or `NONE`.
-   - Prefer dates labelled EXP, EXPIRES, USE BY, BEST BY, BEST BEFORE, BB, BBE.
-   - Ignore packed, manufactured, or production dates (PKD, PACKED, MFG, PROD) and lot codes.
-   - Month and year only means the last day of that month.
-   - Two-digit years are 20YY.
-   - For all-numeric dates, ask the model to also return the date exactly as printed (for example a second line `RAW 05/12/27`), so code can apply D10 instead of trusting the model's guess about day/month order.
-4. **`parse-response.ts`:** turns raw model text into a `ReadResult`. Pure function, heavily tested:
-   - Trims whitespace and stray punctuation; accepts the date anywhere in a short reply.
-   - `NONE` (any case) becomes `none`.
-   - Rejects impossible dates (2026-02-30) and anything outside a sane window (one year in the past to ten years ahead) as `none`.
-   - Garbage, multiple different dates, or empty output becomes `none`.
+3. **`prompt.ts`:** exports the prompt string (D4). Keep it in TypeScript so it can be tuned with a reload instead of a rebuild. Start from the Phase 0 winner:
+   ```
+   Copy all the text printed near the expiry or best-by date, line by line, exactly as printed.
+   Reply with only that text, or NONE if no date is legible.
+   ```
+   - Never put example dates in the prompt: in Phase 0 the 450M model copied them into its answers.
+   - Rules about which date to choose (EXP over MFG, ignore lot codes) are not followed reliably by the model, so they live in the parser, not the prompt.
+4. **`parse-response.ts`:** turns the copied text into a `ReadResult`. Pure function, heavily tested; the Phase 0 replies in `.claude/date-reader-eval.md` are the first test cases.
+   - **Formats seen on real labels:** `28MAY2026` (DDMMMYYYY), `OCT052029` (MMMDDYYYY), `AUG2226` and `JUL2527` (MMMDDYY), `SEP 07 28`, `Jun.29.2027`, `JUN2027` and `2027/JUL` (month only), `MAY 27` (month and two-digit year), `11/2027` and `EXP 12/28` (MM/YYYY, MM/YY), `09/30/29` and `03/06/2025` (numeric day and month), `040917` (MMDDYY digits), `JUN 13.2030`. Allow common misreads in month names (`MY` for MAY) and digits (O for 0, S for 5).
+   - **Choosing the line:** prefer a date after an expiry label (EXP, EXPIRES, USE BY, BEST BY, BEST IF USED BY, BEST BEFORE, BB, BBE); reject dates after MFG, PKD, PACKED, PROD, PACKING DT. With no label, take the only date-like text.
+   - **Never dates:** times (`11:57:16`, `15:22`), lot codes (`L14 50228`, `LOT S26C230`), and preambles the model sometimes adds ("The text printed near the expiry date is:").
+   - Month and year only means the last day of that month. Two-digit years are 20YY.
+   - `NONE` with no date becomes `none`; if the reply also contains a date ("NONE EXP 12/28"), the date wins.
+   - Rejects impossible dates (2026-02-30) and anything outside a sane window (one year in the past to ten years ahead) as `none`. In Phase 0 this caught every far-off misread (2005, 2007, 2009, 2012, 2016).
+   - Garbage, several different expiry dates, or empty output becomes `none`.
    - Day/month order (D10): takes the locale order as a parameter. A numeric date that is valid both ways becomes `ambiguous`, with the locale's reading first. Test both locales and the ambiguous cases.
-5. **`prepare-image.ts`:** crop the photo to the on-screen frame and downscale it before sending (`npx expo install expo-image-manipulator`). Smaller input means faster reads and less memory.
+5. **`prepare-image.ts`:** written in Phase 0 for the spike: crops to the frame, shrinks to 512 px on the longest side, decodes to RGB with `jpeg-js`. Phase 1 adds tests (with the native modules mocked) and deletes its output file after the read.
 6. **`capability.ts`:** `getSmartDateSupport()` returns `{ supported, reason?, allowedModels }` using:
    - Platform (web is never supported).
+   - CPU: 64-bit ARM only. The library has no 32-bit build (Phase 0 step 6); development builds still include 32-bit code.
    - OS version (Android 13+, iOS 17+).
    - `Device.totalMemory` from `expo-device` (already installed) against each model's minimum.
 7. **`read-expiry-date.ts`:** the single seam (D7). `readExpiryDate(imageUri, { modelId, timeoutMs, signal })`:
-   - Prepares the image, runs the model with the prompt, caps the output length (a date needs about 10 tokens), parses the response.
+   - Prepares the image, runs the model with the prompt, caps the output length (copied lines need a few dozen tokens; the lab uses 96, which also stops the occasional repeating loop), parses the response.
+   - Uses the `XNNPACK_8DA4W` model build, never `DEFAULT` (Vulkan output is gibberish; see Facts).
+   - Uses a fresh `LLMChatSession` for every read, or drives `llm.createLLMRunner` directly: a session re-sends all earlier photos on each turn (see Facts). Measure the reload cost on the Pixel and choose.
    - Enforces the load and read timeouts (D5); interrupts the generation if the library supports it.
    - Allows only one read at a time. If generation cannot be interrupted, exposes a "busy" state so the UI can disable Retake until the abandoned run ends.
    - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it).
    - Lives in a platform-split file; `read-expiry-date.web.ts` returns `{ kind: "error", reason: "unavailable" }`.
    - Never throws: every failure becomes an `error` result.
-8. **Jest:** mock `react-native-executorch` in `src/test/setup.ts` so CI never loads native code.
+8. **Jest:** a basic mock of `react-native-executorch` is already in `src/test/setup.ts` (Phase 0). Extend it as needed.
 
 Acceptance: tests for `parse-response` (at least 15 cases, including ambiguous day/month in both locales), `prompt` (snapshot test, so every prompt change shows up in review), `capability` (platform, OS version, RAM boundaries), and `readExpiryDate` with the mocked model (found, none, timeout, model throws).
 
@@ -160,11 +177,11 @@ Branch: `feat/smart-date-models`
    - `testRuns: { [modelId]: { ms: number; ok: boolean } }` (Phase 5 test button).
 3. **`src/hooks/use-smart-date-models.ts`:** one hook the UI uses for everything about model files:
    - Status per model: `not-downloaded` | `downloading` (with percent) | `ready` (with size on disk).
-   - `getDownloadSize(modelId)` from the fetcher, so the consent prompt shows the real size instead of a hardcoded number.
+   - `getDownloadSize(modelId)`: the library has no size API in 0.11, so sum `HEAD` requests over the model's three URLs (`x-linked-size`, else `content-length`), the same way the library does. The consent prompt shows the real size instead of a hardcoded number.
    - `download(modelId)`, `cancelDownload()`.
    - `switchModel(to)` as a transaction (D3), in steps the Settings screen drives: `beginSwitch(to)` checks free space for both models and downloads `to`; the Phase 5 test runs; then `commitSwitch()` deletes the previous model and updates the preference, or `rollbackSwitch()` deletes `to`. A failed or cancelled download, or a rollback, leaves the previous model and preference untouched. If the app is killed mid-switch, clean up the half-finished side on next launch.
-   - `deleteAll()` and `totalBytesOnDisk`.
-4. **Android backup exclusion.** Android Auto Backup includes the app's files by default and has a small per-app quota. A model file could push the app over the quota and stop the pantry database from being backed up too. Exclude the model directory (the library stores files under `{DocumentDirectory}/react-native-executorch/`) from backup using backup rules applied through a config plugin. Verify the current Android rules format (`dataExtractionRules` for Android 12+, `fullBackupContent` for older) in the Android docs.
+   - `deleteAll()` and `totalBytesOnDisk`: own implementation over the cache folder (see Facts), using `react-native-blob-util`'s file system API, since that is where the library resolves the folder. Status `ready` means all three of a model's files exist at their cache paths. Keep the path logic in one module, with a test pinning it against the library version, because a library change to the cache layout would orphan files.
+4. **Android backup exclusion.** Android Auto Backup includes the app's files by default and has a small per-app quota. A model file could push the app over the quota and stop the pantry database from being backed up too. Exclude the model directory (on Android the library stores files under the app's external files directory, `getExternalFilesDir()/react-native-executorch/`, so the rule uses the `external` domain) from backup using backup rules applied through a config plugin. Verify the current Android rules format (`dataExtractionRules` for Android 12+, `fullBackupContent` for older) in the Android docs.
 5. **Uninstall behavior:** no work needed. The model folder is inside the app's own storage, which Android and iOS delete on uninstall. State this in the README.
 
 Acceptance: tests for the switch transaction (old model kept when the new download fails or is rolled back; old model deleted only on commit; recovery after a mid-switch kill), preference parsing with the new fields (valid, missing, invalid), and health record parsing. Manual: download, switch, delete all on the Pixel, checking storage in Android Settings each time.
@@ -186,10 +203,11 @@ Branch: `feat/scan-expiry-date`
 Route: `src/app/scan-expiry.tsx`, presented as a modal.
 
 1. `CameraView` in photo mode (not barcode mode).
-2. A wide, short frame overlay with the hint "Fit the date inside the box".
+2. A short frame overlay with the hint "Fit the date inside the box". Make it shorter and a little narrower than the Phase 0 lab's box (0.85 of the width, 2.5:1): on the Pixel, extra label text inside the box pulled the model off the date (liquid smoke, pasta). Tune the size on the Pixel; if two-line dates ("BEST BY" above the date) get cut off, add a toggle between a strip and a taller box. A user-resizable box is left out on purpose: zoom covers most of the need.
 3. Flashlight toggle (glare and dim cupboards are common failures).
-4. Shutter button. After capture: crop to the frame, show a "Reading…" state with the cropped image visible.
-5. Load the model when this screen opens and release it when the screen closes (the library's hooks dispose on unmount). Do not keep it loaded app-wide.
+4. Pinch to zoom on the live preview: drive `CameraView`'s `zoom` prop (0 to 1) from a pinch gesture with `react-native-gesture-handler` (already installed; expo-camera has no built-in pinch on Android). Consider a small 1x / 2x button for one-handed use. Zoom lets the user fill the box with the date from a distance the lens can still focus at; moving closer instead blurs it (popcorn on the Pixel).
+5. Shutter button. After capture: crop to the frame, show a "Reading…" state with the cropped image visible.
+6. Load the model when this screen opens and release it when the screen closes (the library's hooks dispose on unmount). Do not keep it loaded app-wide.
 
 ### Result screen (same route, next state)
 
@@ -197,7 +215,7 @@ Always confirm; never save a date without the user's tap.
 
 | Result | Shows | Actions |
 |---|---|---|
-| `found` | Cropped photo, the date in large type ("Dec 5, 2026"), and a note if the date is already in the past (D11) | **Use this date** (primary), **Retake**, **Pick manually** |
+| `found` | Cropped photo, the date in large type ("Dec 5, 2026"), and a note if the date is already in the past (D11) | **Use this date** (primary), **Retake**, **Adjust** (opens the date picker set to the date that was read: most wrong reads on the Pixel were one digit off, such as May 10 for May 19) |
 | `ambiguous` | Cropped photo, "Read as 05/12/27. Which is it?" (D10) | **Dec 5, 2027** / **May 12, 2027** (locale reading first), **Retake**, **Pick manually** |
 | `none` | Cropped photo, "Couldn't find a date in this photo" | **Retake**, **Pick manually** |
 | `error: timeout` | "This is taking too long on this phone" | **Pick manually**, **Retake** (disabled with "Finishing up…" while an uninterruptible run is still busy) |
@@ -205,9 +223,9 @@ Always confirm; never save a date without the user's tap.
 
 ### Returning the date to the caller
 
-The capture screen is only ever opened by `ExpiryDateField`, so there is one mechanism: a small in-memory "pending result" store keyed by a request id that the field passes in, read by the field when the modal closes. The result is either a date (passed to `onChange`) or "pick manually", which sets the field's existing `isPicking` state to open the date picker. Document this in a code comment.
+The capture screen is only ever opened by `ExpiryDateField`, so there is one mechanism: a small in-memory "pending result" store keyed by a request id that the field passes in, read by the field when the modal closes. The result is a date (passed to `onChange`), "adjust" with the date that was read (opens the date picker starting on that date), or "pick manually", which sets the field's existing `isPicking` state to open the date picker as it does today. Document this in a code comment.
 
-Acceptance: screen tests for each result state with `readExpiryDate` mocked. Manual on the Pixel: product screen flow and row edit flow both fill the date; Retake and Pick manually work from every state; back gesture cancels cleanly.
+Acceptance: screen tests for each result state with `readExpiryDate` mocked. Manual on the Pixel: product screen flow and row edit flow both fill the date; Retake and Pick manually work from every state; Adjust opens the picker on the date that was read; pinch zoom works and the zoomed date reads; back gesture cancels cleanly.
 
 ---
 

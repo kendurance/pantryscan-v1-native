@@ -9,6 +9,7 @@ import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { toastConfig } from "@/components/undo-toast";
 import { PantryDatabaseProvider } from "@/db/pantry-database-provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { initOnDeviceAi } from "@/lib/on-device-ai";
 import { initPreferences } from "@/lib/preferences";
 import { persister, PersistMaxAge, queryClient } from "@/lib/query-client";
 import { useAppStateFocusManager } from "@/lib/query-native-adapters";
@@ -17,6 +18,9 @@ SplashScreen.preventAutoHideAsync();
 
 // Before the first render, so the saved theme applies from the first frame.
 initPreferences();
+
+// Before any model can download, so the library's download telemetry is off.
+initOnDeviceAi();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
