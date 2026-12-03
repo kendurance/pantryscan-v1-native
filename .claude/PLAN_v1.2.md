@@ -60,17 +60,19 @@ A phone can pass the spec check and still not have enough free memory at the mom
 
 | # | Question | Default |
 |---|---|---|
-| D1 | Default model | **Standard** (`LFM2_5_VL_450M`). **Enhanced** (`LFM2_5_VL_1_6B`) is optional in Settings. |
+| D1 | Default model | **Standard** (`LFM2_5_VL_450M`). **Enhanced** (`LFM2_5_VL_1_6B`) is optional in Settings. **Superseded by D12:** Standard is the only model. |
 | D2 | Feature on by default? | **On**, but nothing downloads until the user taps "Scan date" for the first time and agrees to a download prompt that shows the exact size. |
-| D3 | Model switching | A transaction: download the new model, run the test (Phase 5), then **commit** (delete the old model, set the preference) or **roll back** (delete the new model). Both models are on disk only during the switch (about 2.8 GB for Standard plus Enhanced), so check free space first. Only one model kept on disk in normal use. |
+| D3 | Model switching | A transaction: download the new model, run the test (Phase 5), then **commit** (delete the old model, set the preference) or **roll back** (delete the new model). Both models are on disk only during the switch (about 2.8 GB for Standard plus Enhanced), so check free space first. Only one model kept on disk in normal use. **Superseded by D12:** with one model there is nothing to switch to; removed in Phase 6.5. |
 | D4 | Prompt output format | The model copies the printed text near the date, line by line, exactly as printed, or replies `NONE`. Code (the parser) finds the expiry date in that text and converts it. Not `YYYY-MM-DD` from the model: in Phase 0 the 450M model scored 0 of 7 that way, because it reads text well but cannot convert it. Not JSON (structured output is not documented for these models, and small models follow simple formats more reliably). |
 | D5 | Timeouts | Two separate limits: **load** (model into memory, starts at 30 seconds) and **read** (generation only, 20 seconds). Either one falls back to the date picker. Tune both after Phase 6. |
-| D6 | Crash step-down | Two consecutive unfinished foreground reads on the same model trigger a step down (Enhanced to Standard, Standard to off). The counter resets when the model changes. |
+| D6 | Crash step-down | Two consecutive unfinished foreground reads on the same model trigger a step down (Enhanced to Standard, Standard to off). The counter resets when the model changes. **Changed by D12:** the only step is Standard to off. |
 | D10 | Day/month order | Default from the device locale, not a fixed US rule. Use the built-in `Intl` (for example the order of the `day` and `month` parts from `new Intl.DateTimeFormat(undefined).formatToParts(...)`), with no new dependency. In Phase 1, confirm on the Pixel that Hermes returns the phone's region here; add `expo-localization` only if it does not. Confirmed (2026-12-03): Hermes on the Pixel 11 reports the locale `en-US` and month-first order, so `expo-localization` is not needed. When a numeric date is valid both ways, the confirm screen shows both readings and the user picks. |
 | D11 | Past dates | A scanned date in the past is allowed with a warning (the Expired section exists for this). This deliberately differs from the picker, which keeps `minimumDate` at today. |
 | D7 | Architecture seam | Everything goes through one function, `readExpiryDate(imageUri, options)`, so Gemini Nano (or anything else) can be added later without touching the UI. |
 | D8 | iOS | Out of scope for building and testing in v1.2, but no Android-only code in the shared layer. |
 | D9 | Web | Feature hidden entirely. |
+| D12 | Enhanced model | **Dropped (2026-12-03).** In the Phase 6 evaluation on the Pixel 11 (`docs/smart-date-eval.md`), Enhanced got 8 of 23 labels right (35%) against Standard's 17 of 23 (74%), and replied about 3 times slower (9.9 s against 3.5 s median). It mostly stopped after the "BEST BY:" line. It did read 3 labels Standard missed, but not enough to justify a 2.4 GB download, a slower read, and the switching machinery (D3). Standard is the only model; Phase 6.5 removes Enhanced and everything that exists only for it. Prompt tuning for Enhanced is not pursued. |
+| D13 | Reading upside-down labels | **Not pursued (2026-12-03).** Each extra orientation is a whole extra read (about 3 s each on Standard), and an automatic retry cannot tell an upside-down date from a photo with no date in it. A "Flip and retry" button was considered and rejected too: the user can turn the item and retake, which costs the same. |
 
 ---
 
@@ -328,6 +330,26 @@ Results (2026-12-03), in `docs/smart-date-eval.md`: 23 items, one photo each, bo
 
 ---
 
+## Phase 6.5: Drop the Enhanced model (D12)
+
+Branch: `refactor/drop-enhanced-model`
+
+Removes Enhanced and everything that exists only for it, so Phase 7 documents and ships one model. Nothing to migrate: v1.2 has not been released, so no real install has Enhanced downloaded or selected. On the development Pixel, **Delete all models** clears its files. The reading path is unchanged: `readExpiryDate`, the prompt, the parser, the scan screen, the sentinel's mark, and the D7 seam stay as they are.
+
+1. **Model registry and capability:** remove `enhanced` from `SmartDateModelId`, `SmartDateModels`, and `modelConfig`. Keep one memory minimum (Standard's 3.5 GB). Decide whether `SmartDateModelId` and `allowedModels` still earn their place with one model, or become a single constant and a plain `supported` check; prefer the simpler shape as long as the D7 seam (adding Gemini Nano later behind `readExpiryDate`) stays easy.
+2. **Preferences:** remove `smartDateModel`. A value stored by a development build is ignored by the parser (unknown keys are dropped), so no version bump.
+3. **Model store:** remove the switch transaction (`beginSwitch`, `commitSwitch`, `rollbackSwitch`, `recoverSwitch`) and its launch call in `initOnDeviceAi`. Keep status, download, cancel, delete, delete all, free-space check, and the download size lookup. `deleteModelFiles`'s guard for files shared between models goes too.
+4. **Health record:** remove `pendingSwitch`. `testRuns` keeps one result instead of one per model. Stored fields from development builds are ignored by the parser.
+5. **Sentinel:** the step-down is Standard to off only. Remove the Enhanced to Standard branch and its deletion of Enhanced, the `stepped-down` notice, the `test-crashed` notice, and the switch-test exception.
+6. **Settings:** remove the model chips, the switch flow, and the Keep / Stay panel. Keep the on/off switch with its delete prompt, the Download button, "Test on this phone" (Standard, with no keep-or-go-back step), the timings line, the slow-read suggestion (now: turn it off), and storage with Delete all models. Remove `Chip`'s `disabled` if nothing else uses it.
+7. **Labs:** remove the 1.6B backends and the "Both models" mode from the Date reader, and Enhanced from the Model storage panel. Keep the App reader backend, the evaluation label fields, and `scripts/smart-date-eval.mjs` with its answer key (it already handles one model).
+8. **Plan and docs:** update the as-built notes that describe removed behavior with a short "removed in Phase 6.5" line rather than rewriting history. Keep `docs/smart-date-eval.md` as the record of why Enhanced was dropped, with one line at the top pointing to D12.
+9. **Tests:** delete the tests of removed behavior, and update the rest. Then run prettier, tsc, lint, the full suite, the web export (no native AI code in the bundle), and the em dash check.
+
+Acceptance: no reference to Enhanced, `LFM2_5_VL_1_6B`, or the switch transaction left in `src/` (except the eval script's answer key and history notes in this plan). All checks pass. Manual on the Pixel: Delete all models, download Standard from Settings, scan a date, test on this phone, and turn the feature off and on.
+
+---
+
 ## Phase 7: README and release v1.2.0
 
 Branch: `chore/release-v1.2.0`
@@ -338,10 +360,9 @@ Branch: `chore/release-v1.2.0`
    - **Requirements** section:
      > **Smart date reading (optional)**
      > - Android 13+ (iOS 17+ supported by the library, not yet tested)
-     > - Standard model: about {measured} MB of storage, 4 GB of RAM or more
-     > - Enhanced model: about {measured} GB of storage, {chosen} GB of RAM or more recommended
+     > - About {measured} MB of storage, 4 GB of RAM or more
      > - One-time download, Wi-Fi recommended. Everything runs on your phone; photos never leave the device. Models are deleted with the app, or any time from Settings.
-     > - Tested on: Pixel 10
+     > - Tested on: Pixel 11
      >
      > On other phones the app works as before, using the date picker.
    - **Running it:** development build instructions from Phase 0 (Expo Go no longer runs the app).
