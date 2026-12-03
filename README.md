@@ -108,7 +108,7 @@ plugins.
 ### Test and check
 
 ```bash
-npm test            # 253 tests: API parsing, SQL, migrations, mutations, reminders, date reading, screens
+npm test            # 302 tests: API parsing, SQL, migrations, mutations, reminders, date reading, screens
 npm run lint
 npx tsc --noEmit
 ```
@@ -158,6 +158,10 @@ Product data comes from [Open Food Facts](https://openfoodfacts.org), a free,
 crowdsourced food database, under the
 [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 The app credits it in Settings.
+
+AI models for reading expiry dates are downloaded only after the user agrees,
+and kept in the app's own storage: uninstalling the app deletes them. They are
+left out of Android backups, so they never crowd out the pantry data there.
 
 ## Design
 

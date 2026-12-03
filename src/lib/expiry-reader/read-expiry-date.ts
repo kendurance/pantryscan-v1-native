@@ -7,6 +7,7 @@ import {
 } from "react-native-executorch";
 
 import { deviceDateOrder } from "./date-order";
+import { updateHealth } from "./health";
 import { isModelDownloaded, modelConfig } from "./model-files";
 import { parseResponse } from "./parse-response";
 import { prepareImage, type CropFraction } from "./prepare-image";
@@ -89,6 +90,7 @@ export async function readExpiryDate(
     // A cache hit: the files were just checked, so this returns their paths.
     const files = await download(modelConfig(options.modelId));
 
+    const loadStart = Date.now();
     const loading = createLLMChatSession(files, {
       generationConfig: { maxNewTokens: MaxReplyTokens, temperature: 0 },
     });
@@ -106,7 +108,9 @@ export async function readExpiryDate(
       return stopped(loaded.kind);
     }
     session = loaded.value;
+    const lastLoadMs = Date.now() - loadStart;
 
+    const readStart = Date.now();
     const turn = session.sendMessage([
       { kind: "image", image: prepared.image },
       ExpiryPrompt,
@@ -130,6 +134,9 @@ export async function readExpiryDate(
       }
       return stopped(read.kind);
     }
+
+    // Shown in Settings and the Labs screen (Phase 5).
+    updateHealth({ lastLoadMs, lastReadMs: Date.now() - readStart });
 
     const raw = replyText(read.value);
     const parsed = parseResponse(raw, {

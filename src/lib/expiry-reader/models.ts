@@ -1,5 +1,6 @@
 import type { SmartDateModelId } from "./types";
 
+const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
 export type SmartDateModel = {
@@ -8,6 +9,11 @@ export type SmartDateModel = {
   name: string;
   /** Rough size for labels; the consent sheet asks the server for the exact one. */
   sizeLabel: string;
+  /**
+   * The same rough size in bytes, for the free space check when the server
+   * does not report the real one.
+   */
+  approxBytes: number;
   /**
    * The least `Device.totalMemory` that offers this model. Phones report less
    * than their marketed RAM (a "4 GB" phone reports about 3.5 to 3.7 GB), so
@@ -26,12 +32,14 @@ export const SmartDateModels: Record<SmartDateModelId, SmartDateModel> = {
     id: "standard",
     name: "Standard",
     sizeLabel: "about 650 MB",
+    approxBytes: 650 * MB,
     minMemoryBytes: 3.5 * GB,
   },
   enhanced: {
     id: "enhanced",
     name: "Enhanced",
     sizeLabel: "about 2.5 GB",
+    approxBytes: 2.5 * GB,
     minMemoryBytes: 5.5 * GB,
   },
 };

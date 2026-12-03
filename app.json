@@ -68,6 +68,7 @@
       ],
       "expo-asset",
       "react-native-blob-util",
+      "./plugins/with-model-backup-exclusion",
       [
         "expo-build-properties",
         {

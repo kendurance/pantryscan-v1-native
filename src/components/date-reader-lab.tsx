@@ -16,6 +16,7 @@ import {
 
 import { LabButton } from "./lab-button";
 import { LabRow, LabScreen, LabSection } from "./lab-screen";
+import { ModelStorageLab } from "./model-storage-lab";
 import { PermissionGate } from "./permission-gate";
 import { ThemedText } from "./themed-text";
 import { ThemedView } from "./themed-view";
@@ -168,6 +169,7 @@ export function DateReaderLab() {
       title="Date reader"
       description="Phase 0 spike: download the Standard vision-language model (LFM 2.5 VL 450M), photograph a printed expiry date, and see the raw reply and timings. Everything runs on the phone."
     >
+      <ModelStorageLab />
       <PermissionGate
         permission={permission}
         request={requestPermission}
