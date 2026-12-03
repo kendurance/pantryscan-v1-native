@@ -6,7 +6,7 @@ import { ThemedText } from "./themed-text";
 
 import { usePreferences } from "@/hooks/use-preferences";
 import { useSmartDateModels } from "@/hooks/use-smart-date-models";
-import { getHealth, updateHealth } from "@/lib/expiry-reader/health";
+import { getHealth } from "@/lib/expiry-reader/health";
 import type {
   ModelStatus,
   SwitchOutcome,
@@ -26,7 +26,7 @@ const ModelIds = Object.keys(SmartDateModels) as SmartDateModelId[];
  */
 export function ModelStorageLab() {
   const models = useSmartDateModels();
-  const { preferences, setPreference } = usePreferences();
+  const { preferences } = usePreferences();
   const [sizes, setSizes] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
 
@@ -183,17 +183,6 @@ export function ModelStorageLab() {
           `Unfinished reads in a row: ${health.consecutiveUnfinished}. ` +
           `Slow reads in a row: ${health.consecutiveSlow}.`}
       </ThemedText>
-      <LabRow>
-        <LabButton
-          label="Turn it back on"
-          disabled={working}
-          onPress={() => {
-            // Undoes a Phase 4 step-down until Settings has the toggle.
-            updateHealth({ consecutiveUnfinished: 0, consecutiveSlow: 0 });
-            setPreference("smartDateReading", true);
-          }}
-        />
-      </LabRow>
     </LabSection>
   );
 }

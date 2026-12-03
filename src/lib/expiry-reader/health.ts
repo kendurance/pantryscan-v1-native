@@ -36,7 +36,11 @@ export type SmartDateHealth = {
 };
 
 /** Why smart date reading changed by itself (D6). */
-export type SmartDateNotice = "stepped-down" | "turned-off";
+export type SmartDateNotice =
+  | "stepped-down"
+  | "turned-off"
+  /** The app died testing a new model mid-switch; the switch rolled back. */
+  | "test-crashed";
 
 export const DefaultHealth: SmartDateHealth = {
   inFlight: null,
@@ -65,6 +69,14 @@ function isModelId(value: unknown): value is SmartDateModelId {
 
 function isNonNegative(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isNotice(value: unknown): value is SmartDateNotice {
+  return (
+    value === "stepped-down" ||
+    value === "turned-off" ||
+    value === "test-crashed"
+  );
 }
 
 function isCount(value: unknown): value is number {
@@ -121,8 +133,7 @@ export function parseHealth(raw: string | null): SmartDateHealth {
       ? consecutiveUnfinished
       : 0,
     consecutiveSlow: isCount(consecutiveSlow) ? consecutiveSlow : 0,
-    notice:
-      notice === "stepped-down" || notice === "turned-off" ? notice : null,
+    notice: isNotice(notice) ? notice : null,
     lastLoadMs: isNonNegative(lastLoadMs) ? lastLoadMs : null,
     lastReadMs: isNonNegative(lastReadMs) ? lastReadMs : null,
     testRuns,
