@@ -1,5 +1,6 @@
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -43,6 +44,10 @@ export default function RootLayout() {
             value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
           >
             <AnimatedSplashOverlay />
+            {/* The theme override does not reach the status bar by itself:
+              with the phone in dark mode and the app set to Light, Android
+              kept white icons on the light header. */}
+            <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
             <Stack>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="labs" options={{ headerShown: false }} />

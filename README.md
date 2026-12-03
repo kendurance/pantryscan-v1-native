@@ -1,8 +1,11 @@
 # PantryScan
 
-Scan a grocery barcode, get the product, track what's about to expire.
+Scan a grocery barcode, get the product, track what's about to expire. Take a
+photo of the label and the app reads the expiry date for you, on the phone.
 
-Built with Expo SDK 58 · React Native 0.88 · React 19.3 · TanStack Query v5 · TypeScript · expo-router.
+Built with Expo SDK 58 · React Native 0.88 · React 19.3 · TanStack Query v5 · React Native ExecuTorch · TypeScript · expo-router.
+
+**[Download the Android app (APK)](https://github.com/kendurance/pantryscan-v1-native/releases/latest/download/pantryscan.apk)**
 
 |                                                                              Launch                                                                              |                                                                                 Empty pantry                                                                                  |
 | :--------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -15,6 +18,14 @@ Built with Expo SDK 58 · React Native 0.88 · React 19.3 · TanStack Query v5 �
 |                                                                              Editing an expiry date                                                                               |                                                                                           Settings                                                                                           |
 | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | <img src="assets/images/screenshots/v1.1/edit_expiry_date.png" alt="A pantry row expanded to show the Expires on date field with a calendar icon and a Clear button" width="300"> | <img src="assets/images/screenshots/v1.1/settings_light_mode.png" alt="Settings screen: theme selector, reminder lead time and time, notification status, and scanning toggles" width="300"> |
+
+|                                                                           Scan date                                                                           |                                                                                    Capture                                                                                     |
+| :-----------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="assets/images/screenshots/v1.2/scan_date_button.png" alt="The Expires on field with a camera button for reading the date from a photo" width="300"> | <img src="assets/images/screenshots/v1.2/scan_capture.png" alt="Camera screen with a wide frame to line the printed date up in, a light toggle, and zoom buttons" width="300"> |
+
+|                                                                                        Confirm                                                                                         |                                                                                             Settings                                                                                             |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| <img src="assets/images/screenshots/v1.2/scan_confirm.png" alt="The date read from the label, shown with the cropped photo and Use this date, Adjust, and Retake buttons" width="300"> | <img src="assets/images/screenshots/v1.2/settings_smart_date.png" alt="Smart date reading settings in dark mode: on/off switch, model status, Test on this phone, and storage used" width="300"> |
 
 Real scans, not fixtures. When sorting by expiry, expired items are grouped
 at the top, and the rest count down to their reminder date.
@@ -54,13 +65,61 @@ solution that only fails on a device, which is the interesting part.
   seconds before the delete really happens. Swipe a row to remove it too.
 - **A real API client:** Open Food Facts answers `200` with `status: 0` for an
   unknown barcode, so transport success is translated into a domain error.
+- **An on-device vision-language model:** the expiry date is read from a photo
+  by a small AI model running on the phone, with no server. The model only
+  copies the printed text near the date; plain code then finds the date,
+  handles month-only labels and day/month order from the device locale, and
+  asks when a date could be read two ways. The user always confirms.
+- **Model download and storage management:** nothing downloads until the user
+  agrees, with the exact size and a warning on mobile data. Downloads resume,
+  free space is checked first, and Settings shows the storage used with a way
+  to delete it.
+- **Crash detection with a graceful step-down:** a model too big for the phone
+  gets the app killed with no error to catch. A mark saved before each read
+  and cleared after it shows the next launch that the app died mid-read; two
+  in a row turn the feature off and say why. Kills in the background do not
+  count.
+- **Accuracy measured on real labels:** 23 grocery labels photographed on a
+  Pixel 11, scored by a script. See [the evaluation](docs/smart-date-eval.md).
 
 ## Labs
 
 A reference gallery of native capabilities, kept separate from the product so
 neither one distorts the other. Each screen is self-contained:
 
-camera capture · audio recording · notifications · haptics · sensors · toasts
+camera capture · audio recording · notifications · haptics · sensors · toasts ·
+date reader (the AI model's raw reply, timings, and evaluation runs)
+
+## Smart date reading
+
+On the add and edit screens, the camera button next to the expiry date opens
+a camera. Line the printed date up in the frame, and the app reads it and
+asks you to confirm, adjust, or retake. On phones that cannot run it, the app
+works as before, with the date picker.
+
+> **Requirements (optional feature)**
+>
+> - Android 13+ (iOS 17+ is supported by the library, not yet tested)
+> - About 625 MB of storage, and 4 GB of RAM or more
+> - One-time download, Wi-Fi recommended. Everything runs on your phone;
+>   photos never leave the device. The model is deleted with the app, or any
+>   time from Settings.
+> - Tested on: Pixel 11
+
+**How well it works.** On 23 real labels it offered the right date for 17
+(74%). For 4 it found no date, and offered to retake or pick it by hand. Two
+were one digit off, which the confirm step is there to catch. A read takes
+about 6 seconds on a Pixel 11, loading included. Details in
+[the evaluation](docs/smart-date-eval.md).
+
+**The model.** [LFM2.5-VL-450M](https://huggingface.co/LiquidAI/LFM2.5-VL-450M)
+by Liquid AI: a 350M-parameter language model with an 86M-parameter image
+encoder. The app downloads the build that Software Mansion
+[converted for phones](https://huggingface.co/software-mansion/LFM2.5-ExecuTorch)
+for React Native ExecuTorch 0.11: it runs on the CPU, with 4-bit weights. It
+is licensed under the LFM Open License v1.0, which allows commercial use by
+organizations under US$10 million in annual revenue. The Date reader lab
+lists the exact files the app downloads.
 
 ## Running it
 
@@ -145,6 +204,7 @@ src/
   db/           # SQLite schema, migrations, pantry queries
   components/   # shared UI, including the four-state PermissionGate
   lib/          # query client, notifications, reminders, preferences, dates, toasts
+    expiry-reader/  # smart date reading: model files, reader, parser, crash sentinel
 ```
 
 Two conventions worth naming: `src/api/` contains no React, so the fetch layer
@@ -159,9 +219,11 @@ crowdsourced food database, under the
 [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 The app credits it in Settings.
 
-AI models for reading expiry dates are downloaded only after the user agrees,
-and kept in the app's own storage: uninstalling the app deletes them. They are
-left out of Android backups, so they never crowd out the pantry data there.
+The AI model for reading expiry dates is downloaded only after the user
+agrees, and kept in the app's own storage: uninstalling the app deletes it.
+It is left out of Android backups, so it never crowds out the pantry data
+there. Photos taken for a date are deleted once the date is read and the
+screen closes. The AI library's anonymous usage report is switched off.
 
 ## Design
 
@@ -180,8 +242,10 @@ which also documents the palette used throughout the app.
 ## What comes next
 
 An offline mutation queue so scans made without connectivity are replayed on
-reconnect; E2E coverage with Maestro; and a seamless tiling asset for the
-background, which currently cover-fits rather than repeats.
+reconnect; E2E coverage with Maestro; a seamless tiling asset for the
+background, which currently cover-fits rather than repeats; and Gemini Nano
+for date reading on phones that have it built in, with no download (the
+reader has a single entry point, so it can sit behind it).
 
 ## Known limitations
 
@@ -194,6 +258,12 @@ background, which currently cover-fits rather than repeats.
   alarm permission (which Android 14 reserves for alarm and calendar apps),
   the system may defer them to save battery. For an expiry nudge, that is
   fine.
+- **Smart date reading misses some labels.** About 1 in 4 in testing, most
+  often when the date is printed among lot codes or stamped on a can. It
+  never saves a date without the user confirming it, and it is not offered
+  on the web. The model's own card says it is not built for fine-grained
+  text reading; the app gets around that by asking it only to copy text and
+  checking the result in code.
 - **The static web export is an app shell.** The database only exists in the
   browser, so exported pages render once the app loads rather than as
   prerendered HTML.
