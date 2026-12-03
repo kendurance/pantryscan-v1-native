@@ -66,6 +66,9 @@ describe("parseResponse: real model replies", () => {
       found("2028-09-07"),
     ],
     ["Pasta", "AUG 19 26 WB 10", found("2026-08-19")],
+    // Pixel, through the app reader (Phase 1 check).
+    ["Paprika, label first", "BB SEP 07 28 H 2159", found("2028-09-07")],
+    ["Pasta, with a time", "AUG 19 26 WB 10 17:57", found("2026-08-19")],
     // Month name, day, two-digit year, run together.
     [
       "Lipton blue",
@@ -141,6 +144,14 @@ describe("parseResponse: replies that must not become a date", () => {
       'The text printed near the expiry or best-by date is:\n\n"4.11.16"',
     ],
     ["two different expiry dates", "BEST BY 19JUN2027 BEST BY 28MAY2026"],
+    // Badia on the Pixel: the time 09:30 above the date, copied as "09/30",
+    // must not become Sept 2030.
+    ["a time copied with a slash", "09/30 ET FUS 03/23 LOT 38000"],
+    ["an unlabelled MM/YY", "LOT 12/28"],
+    [
+      "a preamble and a lot year",
+      "The text printed near the expiry or best-by date is:\n\nFOOD BY 03 LOT 2005",
+    ],
   ])("%s", (_name, raw) => {
     expect(parse(raw)).toEqual(none);
   });

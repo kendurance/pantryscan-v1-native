@@ -140,6 +140,16 @@ function lastLabelBefore(labels: Label[], position: number): Label | null {
   return found;
 }
 
+/**
+ * True when an expiry label ends at most two characters before `position`
+ * ("EXP:040917", "EXP 12/28"). Used for formats that look like codes or
+ * times unless a label vouches for them.
+ */
+function directlyAfterExpiryLabel(labels: Label[], position: number): boolean {
+  const label = lastLabelBefore(labels, position);
+  return label?.kind === "expiry" && position - label.end <= 2;
+}
+
 function labelBefore(labels: Label[], position: number): LabelKind | null {
   return lastLabelBefore(labels, position)?.kind ?? null;
 }
@@ -191,8 +201,11 @@ function findCandidates(text: string, labels: Label[]): Candidate[] {
     },
   );
 
-  // 11/2027, 12/28, 05/2029: month and year only.
+  // 11/2027, 05/2029, EXP 12/28: month and year only. A two-digit year only
+  // counts right after an expiry label: on the Pixel the model copied a
+  // printed time 09:30 as "09/30", which would otherwise read as Sept 2030.
   scan(rest, /(\d{1,2})[.\-/](\d{4}|\d{2})/g, (m, start, end) => {
+    if (m[2].length === 2 && !directlyAfterExpiryLabel(labels, start)) return;
     candidates.push({
       start,
       readings: [{ year: +m[2], month: +m[1], day: null }],
@@ -208,8 +221,7 @@ function findCandidates(text: string, labels: Label[]): Candidate[] {
     if (isDigit(rest[start - 1] ?? "") || isDigit(rest[start + 6] ?? "")) {
       continue;
     }
-    const label = lastLabelBefore(labels, start);
-    if (label?.kind !== "expiry" || start - label.end > 2) continue;
+    if (!directlyAfterExpiryLabel(labels, start)) continue;
     candidates.push({
       start,
       readings: [],
