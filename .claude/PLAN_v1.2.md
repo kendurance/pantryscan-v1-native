@@ -120,11 +120,12 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
    ```ts
    type SmartDateModelId = "standard" | "enhanced";
    type ReadResult =
-     | { kind: "found"; date: string /* YYYY-MM-DD */; raw: string }
-     | { kind: "ambiguous"; options: [string, string] /* both YYYY-MM-DD, locale default first */; raw: string }
-     | { kind: "none"; raw: string }
-     | { kind: "error"; reason: "timeout" | "unavailable" | "model-missing" | "failed"; message?: string };
+     | { kind: "found"; date: string /* YYYY-MM-DD */; raw: string; imageUri: string }
+     | { kind: "ambiguous"; options: [string, string] /* both YYYY-MM-DD, locale default first */; raw: string; imageUri: string }
+     | { kind: "none"; raw: string; imageUri: string }
+     | { kind: "error"; reason: "timeout" | "unavailable" | "model-missing" | "busy" | "cancelled" | "failed"; message?: string };
    ```
+   As built (2026-12-03): `imageUri` is the cropped photo for the confirm screen; `busy` (another read is running or winding down) and `cancelled` (the caller aborted) were added.
 2. **`models.ts`:** the model registry. For each id: library model constant, display name ("Standard", "Enhanced"), approximate size label, minimum RAM for offering it. Phones report less than their marketed RAM (a "4 GB" phone often reports about 3.5 to 3.7 GB), so compare `Device.totalMemory` against a margin: start with 3.5 GB for Standard and 5.5 GB for Enhanced; adjust after Phase 6.
 3. **`prompt.ts`:** exports the prompt string (D4). Keep it in TypeScript so it can be tuned with a reload instead of a rebuild. Start from the Phase 0 winner:
    ```
@@ -151,10 +152,10 @@ Create `src/lib/expiry-reader/`. Everything here is plain TypeScript except the 
 7. **`read-expiry-date.ts`:** the single seam (D7). `readExpiryDate(imageUri, { modelId, timeoutMs, signal })`:
    - Prepares the image, runs the model with the prompt, caps the output length (copied lines need a few dozen tokens; the lab uses 96, which also stops the occasional repeating loop), parses the response.
    - Uses the `XNNPACK_8DA4W` model build, never `DEFAULT` (Vulkan output is gibberish; see Facts).
-   - Uses a fresh `LLMChatSession` for every read, or drives `llm.createLLMRunner` directly: a session re-sends all earlier photos on each turn (see Facts). Measure the reload cost on the Pixel and choose.
+   - Uses a fresh `LLMChatSession` for every read, or drives `llm.createLLMRunner` directly: a session re-sends all earlier photos on each turn (see Facts). Measure the reload cost on the Pixel and choose. Built with a fresh session per read (2026-12-03): on the emulator, recreating the 450M session took about 0.35 s once the files were cached. Still to measure on the Pixel.
    - Enforces the load and read timeouts (D5); interrupts the generation if the library supports it.
    - Allows only one read at a time. If generation cannot be interrupted, exposes a "busy" state so the UI can disable Retake until the abandoned run ends.
-   - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it).
+   - Deletes the captured and cropped image files from the cache when the read ends, whatever the result (photos never leave the device, and do not linger on it). As built: the confirm screen must show the cropped photo, so on `found`, `ambiguous`, and `none` it is returned as `imageUri` and the capture screen deletes it, along with its own captured photo, when it closes. On errors the reader deletes it.
    - Lives in a platform-split file; `read-expiry-date.web.ts` returns `{ kind: "error", reason: "unavailable" }`.
    - Never throws: every failure becomes an `error` result.
 8. **Jest:** a basic mock of `react-native-executorch` is already in `src/test/setup.ts` (Phase 0). Extend it as needed.
